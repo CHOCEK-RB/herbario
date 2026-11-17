@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Clock3, GitBranch, Leaf, MessagesSquare, Pin, Plus, ScrollText, Search } from '@lucide/svelte';
-  import type { KnowledgeNode } from '#lib/types';
+  import { Clock3, GitBranch, Leaf, MessagesSquare, Pin, Plus, ScrollText, Search, Trash2 } from '@lucide/svelte';
+  import type { Branch, KnowledgeNode } from '#lib/types';
   import {
     activeNode,
     allNodes,
     app,
+    deleteBranch,
     lineCount,
     newConsultation,
     openLedger,
@@ -34,6 +35,16 @@
   const pinned = $derived(sorted.filter((n) => n.pinned));
   const recent = $derived(sorted.slice(0, shown));
   let expandedGroups = $state<Record<string, boolean>>({});
+
+  function askDeleteBranch(branch: Branch) {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`¿Eliminar el chat «${branch.name}» y sus ${branch.nodes.length} respuestas?`)
+    ) {
+      return;
+    }
+    deleteBranch(branch);
+  }
   const groups = $derived(
     app.session.branches
       .map((b) => {
@@ -99,7 +110,21 @@
     {:else if tab === 'plantas'}
       {#each groups as group (group.branch.id)}
         <section class="mem-group">
-          <h3>{group.branch.name}<span>{group.total}</span></h3>
+          <h3>
+            <span class="group-name">{group.branch.name}</span>
+            <span class="group-actions">
+              <span>{group.total}</span>
+              <button
+                type="button"
+                class="group-del"
+                aria-label={`Eliminar chat ${group.branch.name}`}
+                title="Eliminar chat"
+                onclick={() => askDeleteBranch(group.branch)}
+              >
+                <Trash2 size={12} />
+              </button>
+            </span>
+          </h3>
           {#each group.items as n (n.id)}
             <button class="mem-row compact" class:active={current?.id === n.id} aria-current={current?.id === n.id ? 'page' : undefined} onclick={() => pick(n.id)}>
               <span class="mem-title">{n.title}</span>
@@ -151,3 +176,33 @@
     </label>
   </footer>
 </aside>
+
+<style>
+  .group-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .group-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .group-del {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 2px 5px;
+    border-radius: 5px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .group-del:hover {
+    color: var(--terracotta);
+    background: var(--terracotta-soft);
+  }
+</style>

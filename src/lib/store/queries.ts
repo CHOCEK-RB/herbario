@@ -1,6 +1,23 @@
+import { pushState, replaceState } from "$app/navigation";
 import type { Branch, Card, KnowledgeNode, Session } from "../types";
 import { uid } from "../data/factory";
 import { app, stopGeneration, toast } from "./state.svelte";
+
+export function syncUrl(branchId?: string, nodeId?: string, replace = false) {
+  if (typeof window === "undefined") return;
+  const target = branchId
+    ? `/chat/${encodeURIComponent(branchId)}${nodeId ? `?nodo=${encodeURIComponent(nodeId)}` : ""}`
+    : "/";
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current === target) return;
+  try {
+    if (replace) replaceState(target, {});
+    else pushState(target, {});
+  } catch {
+    if (replace) window.history.replaceState(null, "", target);
+    else window.history.pushState(null, "", target);
+  }
+}
 
 export function allNodes(): KnowledgeNode[] {
   return app.session.branches.flatMap((b) => b.nodes);
@@ -25,7 +42,10 @@ export function switchSession(id: string, nodeId = "") {
   stopGeneration();
   app.sessionId = next.id;
   app.session = next;
-  const first = nodeId || next.branches.flatMap((b) => b.nodes)[0]?.id || "";
+  const firstNode = nodeId
+    ? next.branches.flatMap((b) => b.nodes).find((n) => n.id === nodeId)
+    : next.branches.flatMap((b) => b.nodes)[0];
+  const first = firstNode?.id || "";
   app.activeNodeId = first;
   app.forkFromId = "";
   app.branchTarget = first ? "active" : "new";
@@ -34,6 +54,7 @@ export function switchSession(id: string, nodeId = "") {
   app.ledgerOpen = false;
   app.leftOpen = false;
   app.rightOpen = false;
+  syncUrl(firstNode?.branchId, first || undefined);
 }
 
 export function createSession(title: string) {
@@ -149,6 +170,30 @@ export function openNode(id: string) {
   app.rightOpen = false;
   app.mapOpen = false;
   app.searchOpen = false;
+  if (found) syncUrl(found.branchId, found.id);
+}
+
+export function openBranchFromRoute(branchId: string, nodeId?: string | null) {
+  for (const session of app.sessions) {
+    const branch = session.branches.find((b) => b.id === branchId);
+    if (!branch) continue;
+    if (session.id !== app.sessionId) {
+      app.sessionId = session.id;
+      app.session = session;
+    }
+    const target =
+      (nodeId ? branch.nodes.find((n) => n.id === nodeId) : undefined) ??
+      branch.nodes[branch.nodes.length - 1];
+    app.activeNodeId = target?.id ?? "";
+    app.forkFromId = "";
+    app.branchTarget = app.activeNodeId ? "active" : "new";
+    app.leftOpen = false;
+    app.rightOpen = false;
+    app.mapOpen = false;
+    app.searchOpen = false;
+    return true;
+  }
+  return false;
 }
 
 export function openMap() {
@@ -181,6 +226,31 @@ export function renameBranch(branch: Branch, name: string) {
 export function toggleBranchClosed(branch: Branch) {
   branch.closed = !branch.closed;
   toast(branch.closed ? "Rama cerrada: sigue buscable" : "Rama reabierta");
+}
+
+export function deleteBranch(branch: Branch) {
+  const wasActive = branch.nodes.some((n) => n.id === app.activeNodeId);
+  const nextBranches = app.session.branches.filter((b) => b.id !== branch.id);
+  app.session.branches = nextBranches;
+  const inList = app.sessions.find((s) => s.id === app.session.id);
+  if (inList && inList !== app.session) {
+    inList.branches = nextBranches;
+  }
+  if (wasActive) {
+    const nextBranch = app.session.branches.find((b) => b.nodes.length > 0);
+    const nextNode = nextBranch?.nodes[nextBranch.nodes.length - 1];
+    app.activeNodeId = nextNode?.id ?? "";
+    app.forkFromId = "";
+    app.branchTarget = app.activeNodeId ? "active" : "new";
+    syncUrl(nextBranch?.id, nextNode?.id, true);
+  }
+  if (typeof window !== "undefined" && !app.stress) {
+    void import("../persistence").then(({ saveAppState, saveSessionsToServer, serializeAppState }) => {
+      saveAppState(serializeAppState());
+      void saveSessionsToServer(app.sessions);
+    });
+  }
+  toast(`Chat «${branch.name}» eliminado`);
 }
 
 export function togglePin(node: KnowledgeNode) {

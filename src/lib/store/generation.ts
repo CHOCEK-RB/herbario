@@ -4,8 +4,25 @@ import { card, node, uid } from "../data/factory";
 import { buildStressSession, buildTreeDemoSession } from "../data/demos";
 import { mergeGenerated, promptSpecies, titleFor } from "../engine/context";
 import { buildContent, type Generated } from "../engine/generator";
-import { app, setGenTimer, stopGeneration, stopTimer, streamingNode, toast } from "./state.svelte";
-import { activeBranch, activeNode, branchOf, openNode, switchSession } from "./queries";
+import { generateWithLLM } from "../engine/llm";
+import {
+  app,
+  setGenAbort,
+  stopGeneration,
+  stopTimer,
+  streamingNode,
+  toast,
+} from "./state.svelte";
+import {
+  activeBranch,
+  activeNode,
+  branchOf,
+  globalCards,
+  inheritedCards,
+  openNode,
+  switchSession,
+  syncUrl,
+} from "./queries";
 import { touch } from "./cards";
 
 function applyGenerated(node: KnowledgeNode, content: Generated) {
@@ -37,34 +54,104 @@ function applyGenerated(node: KnowledgeNode, content: Generated) {
   touch(node);
 }
 
+async function runLlmOrFallback(
+  target: KnowledgeNode,
+  input: string,
+  branch: Branch,
+  brief: Brief,
+  parent?: KnowledgeNode,
+  doneToast?: string,
+) {
+  stopTimer();
+  const controller = new AbortController();
+  setGenAbort(controller);
+  target.status = "generando";
+  target.done = 0;
+
+  try {
+    const activeCards = [
+      ...globalCards(),
+      ...inheritedCards(target),
+      ...target.cards,
+    ];
+    const { generated, model } = await generateWithLLM({
+      input,
+      branch,
+      brief,
+      image: target.image,
+      sessionId: app.sessionId,
+      registry: app.registry,
+      parent,
+      activeCards,
+      signal: controller.signal,
+      onPartial: ({ esencia, done }) => {
+        if (controller.signal.aborted) return;
+        if (esencia) target.esencia = esencia;
+        if (typeof done === "number" && done > target.done) {
+          target.done = Math.min(done, Math.max(target.milestones.length - 1, 0));
+        }
+      },
+    });
+    if (controller.signal.aborted) return;
+    if (!branch.species && generated.species) branch.species = generated.species;
+    if (generated.candidates?.length) target.title = "Tres opciones para elegir";
+    target.model = model;
+    applyGenerated(target, generated);
+    toast(doneToast ?? `Lámina lista · ${model}`);
+  } catch (err) {
+    if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+      return;
+    }
+    console.warn("[Herbario LLM] Fallback local:", err);
+    const fallback = buildContent(input, branch, brief);
+    if (!branch.species && fallback.species) branch.species = fallback.species;
+    if (fallback.candidates?.length) target.title = "Tres opciones para elegir";
+    target.model = "motor-local (fallback)";
+    applyGenerated(target, fallback);
+    toast("Sin respuesta de API: usando motor local");
+  } finally {
+    setGenAbort(null);
+  }
+}
+
+function parentOf(branch: Branch, node: KnowledgeNode): KnowledgeNode | undefined {
+  return node.parentId
+    ? branch.nodes.find((n) => n.id === node.parentId)
+    : undefined;
+}
+
 export function regenerate(node: KnowledgeNode) {
   const branch = branchOf(node);
   if (!branch) return;
-  node.status = "generando";
-  node.done = 0;
-  applyGenerated(
+  toast("Generando otra versión…");
+  void runLlmOrFallback(
     node,
-    buildContent(node.prompt || node.title, branch, node.brief),
+    node.prompt || node.title,
+    branch,
+    node.brief ?? {},
+    parentOf(branch, node),
+    `Nueva versión lista · v${node.version + 1}`,
   );
-  node.status = "generando";
-  node.done = 0;
-  startStreaming(node);
-  toast("Generando otra versión");
 }
 
 export function recalc(node: KnowledgeNode) {
   const branch = branchOf(node);
   if (!branch) return;
-  applyGenerated(
+  toast("Recalculando lámina…");
+  void runLlmOrFallback(
     node,
-    buildContent(node.prompt || node.title, branch, node.brief),
+    node.prompt || node.title,
+    branch,
+    node.brief ?? {},
+    parentOf(branch, node),
+    `Lámina recalculada · v${node.version + 1}`,
   );
-  toast(`Lámina recalculada · v${node.version}`);
 }
 
 export function reformulate(node: KnowledgeNode) {
   stopGeneration();
   app.composer = node.prompt;
+  app.composerImage = node.image ?? "";
   app.brief = { ...(node.brief ?? {}) };
   app.forkFromId = node.id;
   app.activeNodeId = "";
@@ -74,17 +161,27 @@ export function reformulate(node: KnowledgeNode) {
   app.assumptionOff = {};
   app.leftOpen = false;
   app.rightOpen = false;
+  syncUrl();
   toast(
     "Consulta copiada. Al generarla se abre una línea nueva; la original no cambia.",
   );
 }
 
-/* ---------- generación simulada ---------- */
+/* ---------- reanudación ---------- */
 
 export function resume(node: KnowledgeNode) {
   if (node.status !== "borrador") return;
-  startStreaming(node);
-  toast("Reanudando desde el corte");
+  const branch = branchOf(node);
+  if (!branch) return;
+  toast("Reanudando consulta…");
+  void runLlmOrFallback(
+    node,
+    node.prompt || node.title,
+    branch,
+    node.brief ?? {},
+    parentOf(branch, node),
+    "Lámina lista",
+  );
 }
 
 export function discardDraft(node: KnowledgeNode) {
@@ -98,14 +195,16 @@ export function discardDraft(node: KnowledgeNode) {
     branch.nodes[Math.min(Math.max(index - 1, 0), branch.nodes.length - 1)];
   app.activeNodeId = neighbour?.id ?? "";
   app.branchTarget = neighbour ? "active" : "new";
+  syncUrl(neighbour ? branch.id : undefined, neighbour?.id);
   toast("Borrador descartado. La consulta sigue en el composer.");
 }
 
-export function newConsultation() {
+export function resetConsultationState() {
   stopGeneration();
   app.activeNodeId = "";
   app.forkFromId = "";
   app.composer = "";
+  app.composerImage = "";
   app.brief = {};
   app.branchTarget = "new";
   app.newBranchName = "";
@@ -113,6 +212,39 @@ export function newConsultation() {
   app.assumptionOff = {};
   app.leftOpen = false;
   app.rightOpen = false;
+}
+
+export function newConsultation() {
+  resetConsultationState();
+  syncUrl();
+}
+
+async function enrichCandidateWithLlm(
+  target: KnowledgeNode,
+  branch: Branch,
+  parent?: KnowledgeNode,
+) {
+  try {
+    const activeCards = [
+      ...globalCards(),
+      ...inheritedCards(target),
+      ...target.cards,
+    ];
+    const { generated, model } = await generateWithLLM({
+      input: target.prompt,
+      branch,
+      brief: parent?.brief ?? { goal: "cuidar" },
+      sessionId: app.sessionId,
+      registry: app.registry,
+      parent,
+      activeCards,
+    });
+    target.model = model;
+    applyGenerated(target, generated);
+    toast(`${branch.name}: guía ampliada · ${model}`);
+  } catch {
+    /* sin API disponible: conserva la lámina instantánea de la candidata */
+  }
 }
 
 export function chooseCandidate(c: Candidate) {
@@ -186,25 +318,36 @@ export function chooseCandidate(c: Candidate) {
     done: 3,
   });
   branch.nodes.push(n);
-  app.activeNodeId = n.id;
+  const liveNode = branch.nodes[branch.nodes.length - 1];
+  app.activeNodeId = liveNode.id;
   app.forkFromId = "";
   app.branchTarget = "active";
   app.newBranchName = "";
   app.leftOpen = false;
   app.rightOpen = false;
+  syncUrl(branch.id, liveNode.id);
   toast(`${c.name} elegida: rama creada`);
+  void enrichCandidateWithLlm(liveNode, branch, parent);
 }
 
 export function branchSuggestion(input: string): string {
   return titleFor(input);
 }
 
+export const MAX_PROMPT_CHARS = 4000;
+
 export function send(
   assumptions: { text: string; detail?: string }[] = [],
   opts: { newSpecies?: string } = {},
 ): boolean {
-  const text = app.composer.trim();
+  const attachedImage = app.composerImage || undefined;
+  const rawText = app.composer.trim();
+  const text = rawText || (attachedImage ? "Analiza esta fotografía de mi planta." : "");
   if (!text) return false;
+  if (text.length > MAX_PROMPT_CHARS) {
+    toast(`Tu consulta supera el límite de ${MAX_PROMPT_CHARS} caracteres.`);
+    return false;
+  }
   if (streamingNode()) {
     stopGeneration();
     toast("Detén primero: revisa el borrador o empieza otra consulta.");
@@ -267,11 +410,7 @@ export function send(
   if (!branch) return false;
 
   const brief: Brief = { ...detectBrief(text), ...app.brief };
-  const content = buildContent(text, branch, brief);
-  if (!branch.species && content.species) branch.species = content.species;
-  const nodeTitle = content.candidates?.length
-    ? "Tres opciones para elegir"
-    : titleFor(text, brief);
+  const nodeTitle = titleFor(text, brief);
   const pre = assumptions.slice(0, 3).map((a) =>
     card("supuesto", a.text, {
       phase: "entrada",
@@ -286,55 +425,39 @@ export function send(
     branchId: branch.id,
     parentId,
     title: nodeTitle,
-    species: content.species,
+    species: branch.species || named || "",
     date: new Date().toISOString().slice(0, 10),
     prompt: text,
-    esencia: content.esencia,
-    terms: content.terms,
-    actions: content.actions,
-    params: content.params,
-    sections: content.sections,
-    cards: mergeGenerated(pre, content.cards),
-    candidates: content.candidates,
+    image: attachedImage,
+    esencia: "",
+    terms: [],
+    actions: [],
+    params: [],
+    sections: [],
+    cards: pre,
     brief: { ...brief },
     status: "generando",
-    milestones: content.milestones,
+    milestones: ["Diagnóstico", "Acciones", "Parámetros"],
     done: 0,
     generatedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
   });
   branch.nodes.push(n);
-  app.activeNodeId = n.id;
+  const liveNode = branch.nodes[branch.nodes.length - 1];
+  app.activeNodeId = liveNode.id;
   app.forkFromId = "";
   app.branchTarget = "active";
   app.newBranchName = "";
   app.composer = "";
+  app.composerImage = "";
   app.brief = {};
   app.assumptionEdits = {};
   app.assumptionOff = {};
   app.rightOpen = false;
-  startStreaming(branch.nodes[branch.nodes.length - 1]);
+  syncUrl(branch.id, liveNode.id);
+  toast("Consultando modelo…");
+  void runLlmOrFallback(liveNode, text, branch, brief, parent);
   return true;
 }
-
-function startStreaming(nodeToStream: KnowledgeNode) {
-  stopTimer();
-  if (!nodeToStream.milestones.length) {
-    nodeToStream.milestones = ["Diagnóstico", "Acciones", "Parámetros"];
-  }
-  // La respuesta ya está visible: el primer hito (diagnóstico) está cumplido.
-  if (nodeToStream.esencia && nodeToStream.done === 0) nodeToStream.done = 1;
-  nodeToStream.status = "generando";
-  setGenTimer(setInterval(() => {
-    nodeToStream.done += 1;
-    if (nodeToStream.done >= nodeToStream.milestones.length) {
-      nodeToStream.status = "lista";
-      stopTimer();
-      toast("Lámina lista");
-    }
-  }, 900));
-}
-
-
 
 export function loadStressCase() {
   stopTimer();

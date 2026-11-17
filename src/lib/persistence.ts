@@ -1,13 +1,13 @@
-import type { KnowledgeNode, Session } from './types';
-import { app, ensureDemoTasks, syncIdSequence } from './store.svelte';
+import type { KnowledgeNode, Session, Term } from './types';
+import { app, syncIdSequence } from './store.svelte';
 
-export const STORAGE_KEY = 'herbario:v2';
-export const DEMO_TASKS_KEY = 'herbario:demoTasks:v1';
+export const STORAGE_KEY = 'herbario:v3';
 
 interface PersistedState {
   sessions?: Session[];
   sessionId?: string;
   activeNodeId?: string;
+  glossary?: Term[];
 }
 
 /** Normaliza nodos recuperados de almacenamiento tras una recarga o versión previa. */
@@ -40,7 +40,8 @@ export function hydrateAppState() {
             for (const node of branch.nodes) normalizeNode(node);
           }
         }
-        const session = app.sessions.find((s) => s.id === data.sessionId) ?? app.sessions[0];
+        const idx = app.sessions.findIndex((s) => s.id === data.sessionId);
+        const session = app.sessions[idx >= 0 ? idx : 0];
         app.session = session;
         app.sessionId = session.id;
         const first = session.branches.flatMap((b) => b.nodes)[0]?.id ?? '';
@@ -48,16 +49,13 @@ export function hydrateAppState() {
         app.activeNodeId = savedNode?.id ?? first;
         app.branchTarget = app.activeNodeId ? 'active' : 'new';
       }
-    }
-    // Las tres consultas de ejemplo se añaden una vez a sesiones ya guardadas.
-    // El flag evita que reaparezcan si el usuario las borra.
-    if (!localStorage.getItem(DEMO_TASKS_KEY)) {
-      ensureDemoTasks();
-      localStorage.setItem(DEMO_TASKS_KEY, '1');
+      if (Array.isArray(data.glossary)) {
+        app.glossary = data.glossary;
+      }
     }
     syncIdSequence();
   } catch {
-    /* localStorage corrupto o no disponible: se usa la semilla */
+    /* localStorage corrupto o no disponible: se usa la sesión vacía */
   }
 }
 
@@ -66,7 +64,8 @@ export function serializeAppState(): string {
   return JSON.stringify({
     sessions: app.sessions,
     sessionId: app.sessionId,
-    activeNodeId: app.activeNodeId
+    activeNodeId: app.activeNodeId,
+    glossary: app.glossary
   });
 }
 
@@ -77,5 +76,54 @@ export function saveAppState(serialized: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+function applySessions(sessions: Session[]) {
+  for (const session of sessions) {
+    for (const branch of session.branches) {
+      for (const node of branch.nodes) normalizeNode(node);
+    }
+  }
+  app.sessions = sessions;
+  const idx = app.sessions.findIndex((s) => s.id === app.sessionId);
+  const current = app.sessions[idx >= 0 ? idx : 0];
+  if (current) {
+    app.session = current;
+    app.sessionId = current.id;
+    const all = current.branches.flatMap((b) => b.nodes);
+    const keep = all.find((n) => n.id === app.activeNodeId);
+    app.activeNodeId = keep?.id ?? all[0]?.id ?? '';
+    app.branchTarget = app.activeNodeId ? 'active' : 'new';
+  }
+  syncIdSequence();
+}
+
+export async function hydrateFromServer() {
+  try {
+    const res = await fetch('/api/sessions');
+    if (!res.ok) return;
+    const data = (await res.json()) as { sessions?: Session[] };
+    if (data.sessions?.length) {
+      applySessions(data.sessions);
+      return;
+    }
+    if (app.sessions.length) {
+      await saveSessionsToServer(app.sessions);
+    }
+  } catch {
+    /* servidor no disponible: se mantiene localStorage */
+  }
+}
+
+export async function saveSessionsToServer(sessions: Session[]) {
+  try {
+    await fetch('/api/sessions', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessions }),
+    });
+  } catch {
+    /* offline o fallo de red: localStorage conserva el estado */
   }
 }

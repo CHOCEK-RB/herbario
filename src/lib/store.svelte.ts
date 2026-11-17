@@ -7,10 +7,12 @@ export {
   branchOf,
   childrenOf,
   createSession,
+  deleteBranch,
   forkSource,
   globalCards,
   inheritedCards,
   lineCount,
+  openBranchFromRoute,
   openLedger,
   openMap,
   openNode,
@@ -22,6 +24,7 @@ export {
   sessionOfNode,
   speciesList,
   switchSession,
+  syncUrl,
   toggleBranchClosed,
   togglePin,
   unconfirmed,
@@ -40,6 +43,7 @@ export {
   setScope,
 } from "./store/cards";
 export {
+  MAX_PROMPT_CHARS,
   branchSuggestion,
   chooseCandidate,
   discardDraft,
@@ -49,7 +53,17 @@ export {
   recalc,
   reformulate,
   regenerate,
+  resetConsultationState,
   resume,
   send,
 } from "./store/generation";
+export {
+  findGlossaryTerm,
+  lookupTermWithAi,
+  openGlossary,
+  removeGlossaryTerm,
+  resetGlossary,
+  upsertGlossaryTerm,
+  validateTermSelection,
+} from "./store/glossary";
 export { briefSummary, promptSpecies, suggestAssumptions } from "./engine/context";

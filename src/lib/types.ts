@@ -76,6 +76,7 @@ export interface KnowledgeNode {
   species: string;
   date: string;
   prompt: string;
+  image?: string;
   esencia: string;
   terms: Term[];
   replaced: Record<string, string>;

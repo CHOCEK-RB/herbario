@@ -2,6 +2,7 @@
   import {
     ArrowRight,
     ArrowUpRight,
+    BookOpen,
     CalendarDays,
     ChevronDown,
     CircleExclamationPoint,
@@ -28,6 +29,7 @@
     Square,
     Stethoscope,
     Sun,
+    Trash2,
     Undo2,
     UserRound,
     Wind,
@@ -38,20 +40,26 @@
     activeNode,
     allNodes,
     app,
+    branchOf,
     chooseCandidate,
+    deleteBranch,
     discardDraft,
+    findGlossaryTerm,
     lineCount,
+    lookupTermWithAi,
     openLedger,
     openNode,
     recalc,
     reformulate,
     regenerate,
+    removeGlossaryTerm,
     replaceTerm,
     restoreTerms,
     resume,
     stopGeneration,
     togglePin,
-    toast
+    toast,
+    validateTermSelection
   } from '#lib/store.svelte';
   import Contexto from './Contexto.svelte';
   import PlantArt from './PlantArt.svelte';
@@ -88,8 +96,83 @@
   const total = $derived(node?.milestones.length || 1);
   const percent = $derived(Math.min(100, Math.round((done / total) * 100)));
 
+  let elapsedSec = $state(0);
+  $effect(() => {
+    if (!generating) {
+      elapsedSec = 0;
+      return;
+    }
+    const start = Date.now();
+    elapsedSec = 0;
+    const timer = setInterval(() => {
+      elapsedSec = Math.floor((Date.now() - start) / 1000);
+    }, 1000);
+    return () => clearInterval(timer);
+  });
+
   let openTerm = $state<Term | null>(null);
   let lastNodeId = $state('');
+  let laminaEl = $state<HTMLElement | null>(null);
+  let selPrompt = $state<{ text: string; sentence: string; x: number; y: number } | null>(null);
+  let selResult = $state<{ term: Term; x: number; y: number } | null>(null);
+  let selLoading = $state(false);
+
+  function removeCurrentChat() {
+    if (!node) return;
+    const b = branchOf(node);
+    if (!b) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`¿Eliminar el chat «${b.name}» y sus ${b.nodes.length} respuestas?`)
+    ) {
+      return;
+    }
+    deleteBranch(b);
+  }
+
+  function handleSelectionEnd() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !laminaEl) {
+      selPrompt = null;
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!laminaEl.contains(range.commonAncestorContainer)) {
+      selPrompt = null;
+      return;
+    }
+    const text = validateTermSelection(sel.toString());
+    if (!text) {
+      selPrompt = null;
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (!rect.width && !rect.height) return;
+    const x = Math.min(window.innerWidth - 110, Math.max(110, rect.left + rect.width / 2));
+    const y = Math.max(56, rect.top - 8);
+    const sentence = range.commonAncestorContainer.textContent?.trim() ?? '';
+    selResult = null;
+    selPrompt = { text, sentence, x, y };
+  }
+
+  async function consultSelection() {
+    if (!selPrompt || selLoading || !node) return;
+    const { text, sentence, x, y } = selPrompt;
+    selLoading = true;
+    try {
+      const { term } = await lookupTermWithAi(text, {
+        species: node.species,
+        sentence
+      });
+      selPrompt = null;
+      selResult = { term, x, y };
+      window.getSelection()?.removeAllRanges();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'No se pudo consultar la definición');
+    } finally {
+      selLoading = false;
+    }
+  }
 
   const doors = [
     {
@@ -160,7 +243,7 @@
   };
 
   function segments(n: KnowledgeNode) {
-    const terms = [...n.terms].sort((a, b) => b.word.length - a.word.length);
+    const terms = [...app.glossary].sort((a, b) => b.word.length - a.word.length);
     const out: { text: string; term?: Term }[] = [];
     let rest = n.esencia;
     while (rest) {
@@ -266,7 +349,13 @@
     <p class="empty-note"><Info size={13} /> Puedes detener la respuesta en cualquier momento: lo que ya salió queda como borrador.</p>
   </section>
 {:else}
-  <article class="lamina">
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <article
+    class="lamina"
+    bind:this={laminaEl}
+    onmouseup={handleSelectionEnd}
+    ontouchend={handleSelectionEnd}
+  >
     <header class="lamina-head">
       <div class="titles">
         <p class="eyebrow"><Flower2 size={12} /> {node.species} · {node.date}</p>
@@ -295,6 +384,14 @@
         >{#if node.pinned}<PinOff size={18} />{:else}<Pin size={18} />{/if}</button>
         <button class="icon-btn" aria-label="Generar otra versión" title="Otra versión" onclick={() => regenerate(node)}><RefreshCw size={18} /></button>
         <button class="icon-btn" aria-label="Exportar respuesta" title="Exportar" onclick={download}><Download size={18} /></button>
+        <button
+          class="icon-btn"
+          aria-label="Eliminar chat"
+          title="Eliminar chat"
+          onclick={removeCurrentChat}
+        >
+          <Trash2 size={18} />
+        </button>
       </div>
     </header>
 
@@ -302,9 +399,13 @@
       <div class="gen-state" role="status">
         <div>
           <strong><LoaderCircle class="spin" size={16} /> Generando respuesta</strong>
-          <span>{done} de {total} · puedes detener y conservar lo parcial</span>
+          <span>
+            {done === 0
+              ? `Consultando IA · ${elapsedSec}s · puedes detener sin perder nada`
+              : `${done} de ${total} · ${elapsedSec}s · puedes detener y conservar lo parcial`}
+          </span>
         </div>
-        <div class="gen-bar" aria-hidden="true"><span style={`width:${percent}%`}></span></div>
+        <div class="gen-bar" aria-hidden="true"><span style={`width:${Math.max(percent, 12)}%`}></span></div>
         <button class="btn stop" onclick={stopGeneration}><Square size={12} /> Detener</button>
       </div>
     {:else if node.status === 'borrador'}
@@ -333,6 +434,9 @@
         <div>
           <span class="ask-label">Tu mensaje</span>
           <p class="ask-text">{node.prompt}</p>
+          {#if node.image}
+            <img class="ask-image" src={node.image} alt="Foto de la planta enviada" />
+          {/if}
         </div>
       </section>
     {/if}
@@ -475,4 +579,102 @@
       </div>
     </footer>
   </article>
+
+  {#if selPrompt}
+    {@const known = findGlossaryTerm(selPrompt.text)}
+    <div class="sel-float" style={`left:${selPrompt.x}px;top:${selPrompt.y}px;`}>
+      <button
+        type="button"
+        class="btn tiny primary"
+        disabled={selLoading}
+        onclick={consultSelection}
+      >
+        {#if selLoading}
+          <LoaderCircle size={13} class="spin" /> Consultando…
+        {:else}
+          <BookOpen size={13} /> {known ? 'Ver en glosario' : 'Consultar significado'}
+        {/if}
+      </button>
+    </div>
+  {/if}
+
+  {#if selResult}
+    <div class="sel-popover" style={`left:${selResult.x}px;top:${selResult.y}px;`} role="dialog" aria-label="Definición del término">
+      <div class="sel-pop-head">
+        <strong>{selResult.term.word}</strong>
+        <button type="button" class="icon-btn mini" aria-label="Cerrar" onclick={() => (selResult = null)}>
+          <X size={12} />
+        </button>
+      </div>
+      <span class="sel-plain">Llano: {selResult.term.plain}</span>
+      <p class="sel-def">{selResult.term.def}</p>
+      <div class="sel-pop-actions">
+        <button
+          type="button"
+          class="btn tiny ghost"
+          onclick={() => {
+            if (!selResult) return;
+            removeGlossaryTerm(selResult.term.word);
+            selResult = null;
+          }}
+        >Quitar del glosario</button>
+      </div>
+    </div>
+  {/if}
 {/if}
+
+<style>
+  .sel-float {
+    position: fixed;
+    z-index: 55;
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--ink) 20%, transparent));
+  }
+  .sel-popover {
+    position: fixed;
+    z-index: 55;
+    transform: translate(-50%, -100%);
+    width: min(300px, calc(100vw - 24px));
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sel-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sel-plain {
+    align-self: flex-start;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--moss-soft);
+    color: var(--moss);
+  }
+  .sel-def {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .sel-pop-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .ask-image {
+    display: block;
+    margin-top: 8px;
+    max-width: min(260px, 100%);
+    max-height: 180px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    object-fit: cover;
+  }
+</style>

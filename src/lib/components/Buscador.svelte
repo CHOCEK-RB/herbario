@@ -17,6 +17,39 @@
   let typeFilter = $state<CardType | null>(null);
   let speciesFilter = $state<string | null>(null);
   let onlyUnconfirmed = $state(false);
+  let remoteNodes = $state<KnowledgeNode[] | null>(null);
+
+  $effect(() => {
+    if (!app.searchOpen) {
+      remoteNodes = null;
+      return;
+    }
+    const q = app.searchQuery.trim();
+    if (!q || app.stress) {
+      remoteNodes = null;
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q, limit: '40' });
+        if (app.searchScope === 'sesion') params.set('sessionId', app.sessionId);
+        if (speciesFilter) params.set('species', speciesFilter);
+        const res = await fetch(`/api/search?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { hits?: { node: KnowledgeNode }[] };
+        if (data.hits) remoteNodes = data.hits.map((h) => h.node);
+      } catch {
+        /* fallback a búsqueda local en memoria */
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  });
 
   const types: { id: CardType; label: string }[] = [
     { id: 'hecho', label: 'Datos' },
@@ -59,7 +92,8 @@
     return 0;
   }
 
-  const source = $derived(app.searchScope === 'todas' ? allNodesEverywhere() : allNodes());
+  const localSource = $derived(app.searchScope === 'todas' ? allNodesEverywhere() : allNodes());
+  const source = $derived(remoteNodes ?? localSource);
   const species = $derived(speciesList(app.searchScope === 'todas'));
 
   function sessionTitle(node: KnowledgeNode): string {

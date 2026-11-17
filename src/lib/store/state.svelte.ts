@@ -1,19 +1,26 @@
-import type { Brief, CardType, KnowledgeNode, Session } from "../types";
+import type { Brief, CardType, KnowledgeNode, Session, Term } from "../types";
 import { demoBranches } from "../demo-tasks";
+import { DEFAULT_GLOSSARY } from "../data/glossary";
 import { advanceUid } from "../data/factory";
-import { seed } from "../data/seed";
+
+const emptySession: Session = {
+  id: "s1",
+  title: "Mis plantas",
+  branches: [],
+};
 
 export const app = $state({
-  sessions: [seed] as Session[],
+  sessions: [emptySession] as Session[],
   sessionId: "s1",
-  session: seed,
-  activeNodeId: "demo-comprar-1",
+  session: emptySession,
+  activeNodeId: "",
   forkFromId: "",
   mode: "sesiones" as "sesiones" | "biblioteca",
   registry: "divulgativo" as "llano" | "divulgativo" | "experto",
   composer: "",
+  composerImage: "",
   brief: {} as Brief,
-  branchTarget: "active" as "active" | "new",
+  branchTarget: "new" as "active" | "new",
   newBranchName: "",
   assumptionEdits: {} as Record<string, string>,
   assumptionOff: {} as Record<string, boolean>,
@@ -26,12 +33,15 @@ export const app = $state({
   ledgerOpen: false,
   ledgerTab: "lamina" as "lamina" | "heredado",
   ledgerLimit: 30,
+  glossary: structuredClone(DEFAULT_GLOSSARY) as Term[],
+  glossaryOpen: false,
   mapOpen: false,
   mapZoom: "medio" as "lejos" | "medio" | "cerca",
   mapQuery: "",
   leftOpen: false,
   rightOpen: false,
   stress: false,
+  hydrated: false,
   toast: "",
 });
 
@@ -82,9 +92,14 @@ export function toast(message: string) {
 }
 
 let genTimer: ReturnType<typeof setInterval> | null = null;
+let genAbort: AbortController | null = null;
 
 export function setGenTimer(next: ReturnType<typeof setInterval> | null) {
   genTimer = next;
+}
+
+export function setGenAbort(next: AbortController | null) {
+  genAbort = next;
 }
 
 export function stopTimer() {
@@ -101,6 +116,10 @@ export function streamingNode(): KnowledgeNode | undefined {
 export function stopGeneration() {
   const n = streamingNode();
   stopTimer();
+  if (genAbort) {
+    genAbort.abort();
+    genAbort = null;
+  }
   if (!n) return;
   n.status = "borrador";
   toast(
