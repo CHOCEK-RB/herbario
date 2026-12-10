@@ -4,7 +4,7 @@
 </script>
 
 <section class="invernadero" aria-label="Respuesta">
-  <div class="lamina-scroll">
+  <div class="lamina-scroll" data-aoi="lamina">
     <Lamina />
   </div>
   <BarraCultivo />

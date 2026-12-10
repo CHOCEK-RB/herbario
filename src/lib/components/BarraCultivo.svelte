@@ -2,11 +2,9 @@
   import {
     GitFork,
     ImagePlus,
-    Leaf,
     Send,
     Square,
     TriangleExclamationPoint,
-    WandSparkles,
     X
   } from '@lucide/svelte';
   import {
@@ -20,13 +18,9 @@
     send,
     stopGeneration,
     streamingNode,
-    suggestAssumptions,
     toast
   } from '#lib/store.svelte';
-  import { detectBrief, questionsFor } from '#lib/brief';
-  import BriefWizard from './BriefWizard.svelte';
 
-  let briefOpen = $state(false);
   let textarea: HTMLTextAreaElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
   let speciesCta: HTMLButtonElement | undefined = $state();
@@ -132,53 +126,23 @@
   const activeGoal = $derived(app.brief.goal || current?.brief?.goal || '');
   const placeholder = $derived(
     activeGoal === 'elegir' || branch?.species === 'Varias especies'
-      ? 'Describe tu espacio, luz, riego o si hay mascotas…'
-      : activeGoal === 'identificar'
-        ? 'Describe hojas, tallo, tamaño o dónde está la planta…'
-        : 'Cuéntame qué le pasa a tu planta…'
+      ? 'Tu luz, espacio, mascotas o niños y riego…'
+      : activeGoal === 'cuidar'
+        ? 'Qué planta tienes o qué ajuste quieres probar…'
+        : 'Qué ves en tu planta, tierra y último riego…'
   );
-  const detected = $derived(detectBrief(app.composer));
-  const hints = $derived(suggestAssumptions(app.composer, { ...detected, ...app.brief }));
-  const visibleHints = $derived(hints.filter((h) => !app.assumptionOff[h.id]));
-
-  function hintValue(id: string, fallback: string) {
-    return app.assumptionEdits[id] ?? fallback;
-  }
-
-  const customEditsCount = $derived(
-    Object.keys(app.assumptionEdits).length + Object.keys(app.assumptionOff).length
-  );
-
-  function assumptions() {
-    const fromHints = visibleHints.map((h) => ({ text: hintValue(h.id, h.text) }));
-    const fromQuestions = questionsFor(app.composer, app.brief).map((q) => ({
-      text: q.assumption,
-      detail: `No lo respondiste. ${q.detail}`
-    }));
-
-    const seen = new Set<string>();
-    return [...fromHints, ...fromQuestions]
-      .filter((a) => {
-        const key = a.text.trim().toLowerCase();
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .slice(0, 3);
-  }
-
   function submit() {
     if (!canSend) return;
     if (mismatch) {
       speciesCta?.focus();
       return;
     }
-    send(assumptions());
+    send();
   }
 
   function sendForSpecies() {
     if (!mismatch) return;
-    send(assumptions(), { newSpecies: mismatch });
+    send([], { newSpecies: mismatch });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -188,12 +152,27 @@
     }
   }
 
+  const MAX_TEXTAREA_PX = 168; // ~7 líneas
+
+  function resizeTextarea() {
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    const next = Math.min(textarea.scrollHeight, MAX_TEXTAREA_PX);
+    textarea.style.height = `${next}px`;
+    textarea.style.overflowY = textarea.scrollHeight > MAX_TEXTAREA_PX ? 'auto' : 'hidden';
+  }
+
+  $effect(() => {
+    void app.composer;
+    resizeTextarea();
+  });
+
   $effect(() => {
     if (!app.activeNodeId) textarea?.focus();
   });
 </script>
 
-<div class="composer" aria-label="Nueva consulta">
+<div class="composer" aria-label="Nueva consulta" data-aoi="barra-cultivo">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="composer-box"
@@ -203,8 +182,6 @@
     ondragleave={onDragLeave}
     ondrop={onDrop}
   >
-    <BriefWizard bind:open={briefOpen} />
-
     {#if mismatch}
       <div class="species-warning" role="alert">
         <div>
@@ -258,38 +235,52 @@
     ></textarea>
 
     <div class="composer-foot">
-      <span class="composer-hint">
-        <Leaf size={12} />
-        {#if branch}<span>{branch.name} · {branch.species}</span>{:else}Nuevo hilo{/if}
-        <span class="sep">·</span><kbd>Enter</kbd> para generar
-        {#if charCount > MAX_PROMPT_CHARS * 0.75}
-          <span class="sep">·</span><span>{charCount}/{MAX_PROMPT_CHARS}</span>
-        {/if}
-      </span>
+      {#if charCount > 3000}
+        <span class="composer-hint" class:over={overLimit}>
+          <span>{charCount}/{MAX_PROMPT_CHARS}</span>
+        </span>
+      {/if}
       <div class="composer-actions">
+        <div class="registry-wrap">
+          <span class="registry-label">Tono:</span>
+          <div class="registry" role="group" aria-label="Tono de la respuesta">
+            {#each [
+              { id: 'llano', label: 'Simple' },
+              { id: 'divulgativo', label: 'Normal' },
+              { id: 'experto', label: 'Técnico' }
+            ] as opt (opt.id)}
+              <button
+                type="button"
+                class:on={app.registry === opt.id}
+                aria-pressed={app.registry === opt.id}
+                onclick={() => (app.registry = opt.id as typeof app.registry)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
+        </div>
         <input
           bind:this={fileInput}
           type="file"
           accept="image/*"
           class="sr-only"
+          aria-label="Subir foto de la planta"
           onchange={onPickImage}
         />
-        <button
-          type="button"
-          class="btn ghost"
-          title="Subir foto de la planta"
-          onclick={() => fileInput?.click()}
-        ><ImagePlus size={15} /> Foto</button>
-        <button
-          type="button"
-          class="btn ghost"
-          onclick={() => (briefOpen = !briefOpen)}
-        ><WandSparkles size={15} /> Afina la respuesta{#if customEditsCount} ({customEditsCount}){/if}</button>
-        {#if streaming}
-          <button type="button" class="btn stop" onclick={stopGeneration}><Square size={12} /> Detener</button>
-        {:else}
-          <button type="button" class="btn primary" disabled={!canSend || !!mismatch} onclick={submit}><Send size={14} /> Generar</button>
-        {/if}
+        <div class="composer-btns">
+          <button
+            type="button"
+            class="btn photo-btn"
+            title="Subir foto de la planta"
+            onclick={() => fileInput?.click()}
+          ><ImagePlus size={15} /> Foto</button>
+          {#if streaming}
+            <button type="button" class="btn stop" onclick={stopGeneration}><Square size={12} /> Detener</button>
+          {:else}
+            <button type="button" class="btn primary" disabled={!canSend || !!mismatch} onclick={submit}><Send size={14} /> Generar</button>
+          {/if}
+        </div>
       </div>
     </div>
   </div>

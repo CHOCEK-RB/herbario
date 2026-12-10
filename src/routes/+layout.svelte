@@ -1,20 +1,16 @@
 <script lang="ts">
   import '../app.css';
   import { onMount, untrack } from 'svelte';
-  import { BookOpen, ChevronRight, GitBranch, Leaf, Menu, ScrollText, Search } from '@lucide/svelte';
+  import { BookOpen, ChevronRight, Eye, GitBranch, Leaf, Menu, ScrollText, Search } from '@lucide/svelte';
   import Buscador from '#lib/components/Buscador.svelte';
   import Glosario from '#lib/components/Glosario.svelte';
   import Herbario from '#lib/components/Herbario.svelte';
   import Invernadero from '#lib/components/Invernadero.svelte';
   import Libro from '#lib/components/Libro.svelte';
   import Mapa from '#lib/components/Mapa.svelte';
-  import {
-    hydrateAppState,
-    hydrateFromServer,
-    saveAppState,
-    saveSessionsToServer,
-    serializeAppState
-  } from '#lib/persistence';
+  import SeguimientoOcular from '#lib/components/SeguimientoOcular.svelte';
+  import { closeGazePanel, gaze, openGazePanel } from '#lib/eye-tracking/tracker.svelte';
+  import { hydrateFromServer, saveSessionsToServer } from '#lib/persistence';
   import {
     activeBranch,
     activeNode,
@@ -41,11 +37,13 @@
       app.session = app.sessions[0];
       app.sessionId = app.session.id;
     }
+    if (data.glossary?.length && !app.hydrated) {
+      app.glossary = data.glossary;
+    }
   });
 
   const branch = $derived(activeBranch());
   const node = $derived(activeNode());
-  let quotaWarned = false;
 
   function applyCurrentRoute() {
     const match = location.pathname.match(/^\/chat\/([^/]+)$/);
@@ -72,7 +70,6 @@
       if (b && app.activeNodeId) syncUrl(b.id, app.activeNodeId, true);
       return;
     }
-    hydrateAppState();
     await hydrateFromServer();
     app.hydrated = true;
 
@@ -85,14 +82,11 @@
   });
 
   $effect(() => {
-    if (!app.hydrated || app.stress || typeof localStorage === 'undefined') return;
-    const serialized = serializeAppState();
+    if (!app.hydrated || app.stress) return;
+    const snapshot = JSON.stringify({ sessions: app.sessions, glossary: app.glossary });
     const timer = setTimeout(() => {
-      if (!saveAppState(serialized) && !quotaWarned) {
-        quotaWarned = true;
-        toast('Almacenamiento lleno: exporta o limpia jardines antiguos');
-      }
-      void saveSessionsToServer(app.sessions);
+      void snapshot;
+      void saveSessionsToServer(app.sessions, app.glossary);
     }, 250);
     return () => clearTimeout(timer);
   });
@@ -117,7 +111,8 @@
 
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape') {
-      if (app.mapOpen) app.mapOpen = false;
+      if (gaze.panelOpen) closeGazePanel();
+      else if (app.mapOpen) app.mapOpen = false;
       else if (app.glossaryOpen) app.glossaryOpen = false;
       else if (app.ledgerOpen) app.ledgerOpen = false;
       else if (app.searchOpen) app.searchOpen = false;
@@ -129,6 +124,8 @@
     if (event.key === '/') {
       event.preventDefault();
       openSearch();
+    } else if (event.key.toLowerCase() === 'o') {
+      openGazePanel();
     } else if (event.key.toLowerCase() === 'm') {
       openMap();
     } else if (event.key.toLowerCase() === 'l') {
@@ -150,14 +147,14 @@
 <svelte:window onkeydown={onKey} onpopstate={applyCurrentRoute} />
 
 <div class="app-shell">
-  <header class="topbar">
+  <header class="topbar" data-aoi="topbar">
     <button
       class="icon-btn only-mobile"
       aria-label="Abrir respuestas"
       onclick={() => (app.leftOpen = !app.leftOpen)}
     ><Menu size={19} /></button>
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><Leaf size={19} /></span>
+      <span class="brand-mark" aria-hidden="true"><img src="/logo.webp" alt="" width="36" height="36" /></span>
       <span>
         <strong>Herbario</strong>
         <small>{app.stress ? 'estrés · 200 respuestas' : 'asistente botánico'}</small>
@@ -165,20 +162,31 @@
     </div>
     <nav class="crumbs" aria-label="Dónde estás">
       {#if branch}<span>{branch.name}</span>{/if}
-      {#if node}<span class="sep"><ChevronRight size={13} /></span><span>{node.title}</span>{/if}
+      {#if node && (!branch || branch.name !== (node.title || 'Generando…'))}
+        <span class="sep"><ChevronRight size={13} /></span><span>{node.title || 'Generando…'}</span>
+      {/if}
     </nav>
     <div class="top-actions">
-      <button class="btn ghost" onclick={openSearch} aria-label="Buscar (tecla /)" title="Buscar (/)">
-        <Search size={15} /><span class="btn-label">Buscar</span><kbd>/</kbd>
+      <button class="btn ghost" onclick={openSearch} aria-keyshortcuts="/" title="Buscar respuestas">
+        <Search size={15} /><span class="btn-label">Buscar</span>
       </button>
-      <button class="btn ghost" onclick={openGlossary} aria-label="Glosario (tecla G)" title="Glosario (G)">
-        <BookOpen size={15} /><span class="btn-label">Glosario</span><kbd>G</kbd>
+      <button class="btn ghost" onclick={openGlossary} aria-keyshortcuts="G" title="Glosario de términos">
+        <BookOpen size={15} /><span class="btn-label">Glosario</span>
       </button>
-      <button class="btn ghost desktop-only" onclick={() => openLedger('heredado')} title="Memoria (L)">
-        <ScrollText size={15} /><span class="btn-label">Memoria</span><kbd>L</kbd>
+      <button class="btn ghost desktop-only" onclick={() => openLedger('heredado')} aria-keyshortcuts="L" title="Datos guardados">
+        <ScrollText size={15} /><span class="btn-label">Datos guardados</span>
       </button>
-      <button class="btn ghost desktop-only" onclick={openMap} title="Árbol (M)">
-        <GitBranch size={15} /><span class="btn-label">Árbol</span><kbd>M</kbd>
+      <button class="btn ghost desktop-only" onclick={openMap} aria-keyshortcuts="M" title="Mapa de consultas">
+        <GitBranch size={15} /><span class="btn-label">Mapa de consultas</span>
+      </button>
+      <button
+        class="btn ghost"
+        class:gaze-recording={gaze.status === 'tracking'}
+        onclick={openGazePanel}
+        aria-keyshortcuts="O"
+        title="Seguimiento ocular"
+      >
+        <Eye size={15} /><span class="btn-label">{gaze.status === 'tracking' ? 'Grabando' : 'Mirada'}</span>
       </button>
     </div>
   </header>
@@ -199,6 +207,7 @@
 <Glosario />
 <Mapa />
 <Libro />
+<SeguimientoOcular />
 
 {#if app.toast}
   <div class="toast" role="status"><Leaf size={15} /><span>{app.toast}</span></div>
