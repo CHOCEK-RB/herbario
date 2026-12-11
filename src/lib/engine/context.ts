@@ -17,7 +17,7 @@ export function isSelection(input: string, brief: Brief = {}): boolean {
 }
 
 function wantsPets(t: string, brief: Brief = {}): boolean {
-  return brief.pets === "mascotas" || /gato|perro|mascota|niñ|toxic/.test(t);
+  return brief.pets === "mascotas" || /gato|perro|mascota|niñ|beb[ée]|toxic/.test(t);
 }
 
 export function selectionSet(t: string, brief: Brief = {}): SelectionSet {
@@ -78,7 +78,7 @@ export function selectionConstraints(t: string, brief: Brief = {}): string[] {
     /quincenal|15 días|dos semanas|poco riego/.test(t)
   )
     out.push("Riego quincenal");
-  if (wantsPets(t, brief)) out.push("Sin tóxicas para mascotas");
+  if (wantsPets(t, brief)) out.push("Segura para mascotas y niños");
   if (brief.light === "sol" || /sol|solead|terraza|balcón|balcon/.test(t))
     out.push("Sol directo");
   if (/flor|flore/.test(t)) out.push("Con flor");
@@ -221,7 +221,24 @@ export function briefSummary(brief: Brief | undefined): string[] {
       nada: "Sin abono ni trasplante",
     } as Record<string, string>
   )[brief.recent ?? ""];
-  [goal, light, water, drain, pets, space, since, recent].forEach(
+  const soil = (
+    {
+      seca: "Tierra seca al tacto",
+      humeda: "Tierra húmeda o encharcada",
+      mal_olor: "Tierra con mal olor",
+    } as Record<string, string>
+  )[brief.soil ?? ""];
+  const urgency = (
+    {
+      normal: "Solo 1 hoja vieja de abajo",
+      varias: "Varias hojas afectadas",
+      grave: "Señal urgente (tallo/olor/bichos)",
+    } as Record<string, string>
+  )[brief.urgency ?? ""];
+  const drafts = brief.drafts === "si" ? "Con corrientes o A/C" : "";
+  const travel = brief.travel === "si" ? "Sale de viaje varios días" : "";
+  const gifted = brief.gifted === "si" ? "Planta regalada" : "";
+  [goal, urgency, soil, light, water, drain, pets, space, since, recent, drafts, travel, gifted].forEach(
     (v) => v && out.push(v),
   );
   return out;

@@ -1,4 +1,4 @@
-export { app, ensureDemoTasks, stopGeneration, streamingNode, syncIdSequence, toast } from "./store/state.svelte";
+export { app, stopGeneration, streamingNode, syncIdSequence, toast } from "./store/state.svelte";
 export {
   activeBranch,
   activeNode,
@@ -6,12 +6,10 @@ export {
   allNodesEverywhere,
   branchOf,
   childrenOf,
-  createSession,
   deleteBranch,
   forkSource,
   globalCards,
   inheritedCards,
-  lineCount,
   openBranchFromRoute,
   openLedger,
   openMap,
@@ -19,18 +17,14 @@ export {
   openSearch,
   ownCards,
   ownerOfCard,
-  pinnedNodes,
-  renameBranch,
   sessionOfNode,
   speciesList,
   switchSession,
   syncUrl,
-  toggleBranchClosed,
   togglePin,
   unconfirmed,
 } from "./store/queries";
 export {
-  addPreference,
   confirmCard,
   correctCard,
   editCard,
@@ -38,19 +32,17 @@ export {
   nextScope,
   removeCard,
   replaceTerm,
-  resolvePreference,
   restoreTerms,
-  setScope,
 } from "./store/cards";
 export {
   MAX_PROMPT_CHARS,
-  branchSuggestion,
   chooseCandidate,
   discardDraft,
   loadStressCase,
   loadTreeDemo,
   newConsultation,
   recalc,
+  refineWithAnswers,
   reformulate,
   regenerate,
   resetConsultationState,

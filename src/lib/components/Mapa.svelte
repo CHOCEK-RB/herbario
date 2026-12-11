@@ -24,6 +24,7 @@
   import { slide } from 'svelte/transition';
   import { app, loadTreeDemo, openNode } from '#lib/store.svelte';
   import { focusTrap } from '#lib/focus';
+  import { formatDate } from '#lib/format';
 
   let query = $state('');
   let bodyEl: HTMLDivElement | undefined = $state();
@@ -223,16 +224,6 @@
     loadTreeDemo();
   }
 
-  function shortDate(date: string) {
-    return date.slice(5).replace('-', '/');
-  }
-
-  const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-
-  function longDate(date: string) {
-    const [year, month, day] = date.split('-');
-    return `${Number(day)} ${months[Number(month) - 1] ?? ''} ${year}`;
-  }
 </script>
 
 {#snippet treeRow(n: KnowledgeNode, depth: number)}
@@ -274,7 +265,7 @@
       >
         <span class="tree-title">{n.title}</span>
         <span class="tree-meta">
-          <span class="tree-date">{shortDate(n.date)}</span>
+          <span class="tree-date">{formatDate(n.date)}</span>
           {#if !parent || parent.species !== n.species}<span class="tree-species">{n.species}</span>{/if}
           {#if n.status !== 'lista'}<span class="status {n.status}">{n.status}</span>{/if}
           {#if pendingCount > 0}<span class="pending">{pendingCount} por confirmar</span>{/if}
@@ -412,7 +403,7 @@
               {/if}
             </div>
             <h3 class="preview-title">{preview.title}</h3>
-            <p class="preview-sub">{preview.species} · {longDate(preview.date)}</p>
+            <p class="preview-sub">{preview.species} · {formatDate(preview.date)}</p>
             <div class="preview-status"><span class="status {preview.status}">{preview.status}</span></div>
             {#if preview.prompt}
               <blockquote class="preview-quote">

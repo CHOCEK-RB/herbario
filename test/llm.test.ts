@@ -58,6 +58,57 @@ describe("parseLlmContent", () => {
     expect(() => parseLlmContent("{}")).toThrow();
     expect(() => parseLlmContent("no es json")).toThrow();
   });
+
+  test("parses speciesConfidence and visualObservations safely", () => {
+    const valid = parseLlmContent(
+      JSON.stringify({
+        title: "Identificación de potos por foto",
+        species: "Epipremnum aureum",
+        speciesConfidence: "Media",
+        visualObservations: ["Hojas acorazonadas con manchas amarillas", "No se ve la base del tallo"],
+        esencia: "Parece un potos con bordes secos.",
+      }),
+    );
+    expect(valid.title).toBe("Identificación de potos por foto");
+    expect(valid.speciesConfidence).toBe("media");
+    expect(valid.visualObservations).toEqual([
+      "Hojas acorazonadas con manchas amarillas",
+      "No se ve la base del tallo",
+    ]);
+
+    const invalid = parseLlmContent(
+      JSON.stringify({
+        species: "Planta",
+        speciesConfidence: "segurisima",
+        esencia: "Síntesis básica.",
+      }),
+    );
+    expect(invalid.speciesConfidence).toBe(undefined);
+    expect(invalid.visualObservations).toBe(undefined);
+  });
+
+  test("parses followUpQuestions and caps questions and options", () => {
+    const out = parseLlmContent(
+      JSON.stringify({
+        species: "Monstera deliciosa",
+        esencia: "Posible exceso de agua.",
+        followUpQuestions: [
+          {
+            id: "q1",
+            question: "¿La mancha amarilla es blanda o seca?",
+            options: ["Blanda", "Seca", "Mixta", "No estoy seguro", "Extra"],
+            why: "Separa exceso de riego de quemadura solar.",
+          },
+          { question: "Segunda", options: ["A", "B"] },
+          { question: "Tercera", options: ["C"] },
+          { question: "Cuarta (se omite)", options: ["D"] },
+        ],
+      }),
+    );
+    expect(out.followUpQuestions).toHaveLength(3);
+    expect(out.followUpQuestions?.[0].options).toHaveLength(4);
+    expect(out.followUpQuestions?.[0].why).toContain("exceso de riego");
+  });
 });
 
 describe("buildLineageMessages", () => {

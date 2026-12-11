@@ -2,6 +2,7 @@
   import { CheckCircle2, Download, Eye, EyeOff, Flame, Play, RotateCcw, Square, X } from '@lucide/svelte';
   import {
     beginRecordingPhase,
+    bindGazeVideoElements,
     buildGazeReport,
     cancelCalibration,
     closeGazePanel,
@@ -9,14 +10,16 @@
     gaze,
     openGazePanel,
     recordCalibrationClick,
+    resetCalibrationBurst,
     restartCalibration,
     startEyeTracking,
     startValidationPhase,
-    stopEyeTracking
+    stopEyeTracking,
+    VALIDATION_TARGET_COUNT
   } from '#lib/eye-tracking/tracker.svelte';
   import { REGISTERED_AOIS, type AoiId } from '#lib/eye-tracking/types';
 
-  const CLICKS_PER_POINT = 5;
+  const CLICKS_PER_POINT = 3;
   const CAL_POINTS = [
     { id: 0, left: 6, top: 8 },
     { id: 1, left: 50, top: 8 },
@@ -26,12 +29,21 @@
     { id: 5, left: 50, top: 92 },
     { id: 6, left: 6, top: 92 },
     { id: 7, left: 6, top: 50 },
-    { id: 8, left: 50, top: 50 }
+    { id: 8, left: 26, top: 28 },
+    { id: 9, left: 74, top: 28 },
+    { id: 10, left: 74, top: 72 },
+    { id: 11, left: 26, top: 72 }
   ];
 
   let activeStep = $state(0);
   let stepClicks = $state(0);
   let heatmapCanvas = $state<HTMLCanvasElement | null>(null);
+  let videoEl = $state<HTMLVideoElement | null>(null);
+  let previewCanvas = $state<HTMLCanvasElement | null>(null);
+
+  $effect(() => {
+    bindGazeVideoElements(videoEl, previewCanvas);
+  });
 
   const liveReport = $derived.by(() => {
     if (gaze.status === 'tracking') {
@@ -46,13 +58,16 @@
     if (gaze.status === 'calibrating') {
       activeStep = 0;
       stepClicks = 0;
+      resetCalibrationBurst();
     }
   });
 
   function clickActiveCalPoint(event: MouseEvent) {
-    recordCalibrationClick(event.clientX, event.clientY);
+    const ok = recordCalibrationClick(event.clientX, event.clientY, activeStep);
+    if (!ok) return;
     const nextClicks = stepClicks + 1;
     if (nextClicks >= CLICKS_PER_POINT) {
+      resetCalibrationBurst();
       if (activeStep + 1 >= CAL_POINTS.length) {
         startValidationPhase();
       } else {
@@ -197,6 +212,21 @@
   });
 </script>
 
+<!-- Video siempre montado sin display:none para que MediaPipe reciba frames en vivo -->
+<div
+  class="gaze-video-box"
+  class:visible={gaze.status === 'calibrating'}
+  aria-hidden={gaze.status !== 'calibrating'}
+>
+  <video bind:this={videoEl} autoplay playsinline muted></video>
+  <canvas bind:this={previewCanvas}></canvas>
+  {#if gaze.status === 'calibrating'}
+    <span class="gaze-face-tag" class:ok={gaze.faceDetected}>
+      {gaze.faceDetected ? 'Rostro e iris detectados' : 'Buscando rostro…'}
+    </span>
+  {/if}
+</div>
+
 {#if gaze.heatmapVisible}
   <canvas class="gaze-heatmap" bind:this={heatmapCanvas} aria-hidden="true"></canvas>
 {/if}
@@ -281,44 +311,56 @@
     {#if !gaze.validationResult}
       <div class="gaze-cal-banner">
         <div>
-          <p><strong>Validando precisión ({gaze.validationProgress}%)</strong></p>
-          <small>Mantén la mirada fija en el punto central sin mover la cabeza ni hacer clic.</small>
+          <p>
+            <strong>Validando precisión · Punto {gaze.validationTargetIndex + 1} de {VALIDATION_TARGET_COUNT}</strong>
+            <span class="gaze-cal-count">({gaze.validationProgress}%)</span>
+          </p>
+          <small>Sigue el punto con la mirada, sin mover la cabeza ni hacer clic.</small>
         </div>
         <button class="btn tiny ghost" onclick={cancelCalibration}>Cancelar</button>
       </div>
-      <div class="gaze-val-target" aria-hidden="true">
-        <span class="gaze-val-inner"></span>
-      </div>
+      {#if gaze.validationTarget}
+        <div
+          class="gaze-val-target"
+          style:left={`${gaze.validationTarget.nx * 100}%`}
+          style:top={`${gaze.validationTarget.ny * 100}%`}
+          aria-hidden="true"
+        >
+          <span class="gaze-val-inner"></span>
+        </div>
+      {/if}
     {:else}
       {@const res = gaze.validationResult}
       <div class="gaze-val-card">
         <div class="gaze-val-head">
           <CheckCircle2 size={22} />
           <div>
-            <strong>Precisión estimada: {res.accuracyPct}%</strong>
-            <small>Error promedio: {res.meanErrorPx} px ({res.sampleCount} muestras)</small>
+            <strong>Error medio: {res.meanErrorPx} px · {res.errorPctDiagonal}% de la diagonal</strong>
+            <small>Peor punto: {res.worstErrorPx} px · {res.sampleCount} muestras en {VALIDATION_TARGET_COUNT} puntos</small>
           </div>
         </div>
         <p class="gaze-note">
-          {#if res.accuracyPct >= 70}
-            Buena calibración. Ya puedes iniciar la sesión de seguimiento ocular.
+          {#if res.sampleCount === 0}
+            No se capturaron muestras. Revisa que tu rostro se vea completo y repite la calibración.
+          {:else if res.errorPctDiagonal <= 7}
+            Buena calibración (error ≤ 7% de la diagonal). Ya puedes iniciar la sesión de seguimiento ocular.
           {:else}
-            Precisión baja (&lt; 70%). Mejora la iluminación frontal y repite la calibración para resultados más confiables.
+            Precisión insuficiente (error &gt; 7% de la diagonal). Mejora la iluminación frontal y repite la calibración.
           {/if}
         </p>
         <div class="gaze-controls">
           <button
             class="btn"
-            class:primary={res.accuracyPct >= 70}
-            class:ghost={res.accuracyPct < 70}
+            class:primary={res.sampleCount > 0 && res.errorPctDiagonal <= 7}
+            class:ghost={res.sampleCount === 0 || res.errorPctDiagonal > 7}
             onclick={beginRecordingPhase}
           >
             <Play size={14} /> Comenzar grabación
           </button>
           <button
             class="btn"
-            class:primary={res.accuracyPct < 70}
-            class:ghost={res.accuracyPct >= 70}
+            class:primary={res.sampleCount === 0 || res.errorPctDiagonal > 7}
+            class:ghost={res.sampleCount > 0 && res.errorPctDiagonal <= 7}
             onclick={restartCalibration}
           >
             <RotateCcw size={14} /> Recalibrar
@@ -372,7 +414,7 @@
             disabled={gaze.status === 'starting' || gaze.status === 'tracking'}
             onclick={() => void startEyeTracking(true)}
           >
-            <RotateCcw size={14} /> Recalibrar (9 pts)
+            <RotateCcw size={14} /> Recalibrar ({CAL_POINTS.length} pts)
           </button>
 
           <button class="btn ghost" onclick={() => (gaze.heatmapVisible = !gaze.heatmapVisible)}>
@@ -381,6 +423,14 @@
 
           <button class="btn ghost" onclick={() => (gaze.dotVisible = !gaze.dotVisible)}>
             {#if gaze.dotVisible}<Eye size={14} /> Área visible{:else}<EyeOff size={14} /> Área oculta{/if}
+          </button>
+
+          <button
+            class="btn ghost"
+            onclick={() => (gaze.cursorAssist = !gaze.cursorAssist)}
+            title="Atrae suavemente el campo de visión hacia el cursor y ajusta la deriva al hacer clic"
+          >
+            {gaze.cursorAssist ? 'Estabilizar con cursor: Sí' : 'Estabilizar con cursor: No'}
           </button>
 
           {#if liveReport}

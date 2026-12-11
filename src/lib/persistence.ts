@@ -1,16 +1,7 @@
 import type { KnowledgeNode, Session, Term } from './types';
 import { app, syncIdSequence } from './store.svelte';
 
-export const STORAGE_KEY = 'herbario:v3';
-
-interface PersistedState {
-  sessions?: Session[];
-  sessionId?: string;
-  activeNodeId?: string;
-  glossary?: Term[];
-}
-
-/** Normaliza nodos recuperados de almacenamiento tras una recarga o versión previa. */
+/** Normaliza nodos recuperados de la base de datos tras una recarga. */
 function normalizeNode(node: KnowledgeNode) {
   // Un estado «generando» guardado no tiene temporizador al recargar:
   // se recupera como borrador para que no quede un Detener fantasma.
@@ -25,58 +16,6 @@ function normalizeNode(node: KnowledgeNode) {
     else sections.set(section.title, { ...section });
   }
   node.sections = [...sections.values()];
-}
-
-/** Hidrata el estado global desde localStorage y sincroniza las tareas demo. */
-export function hydrateAppState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const data = JSON.parse(raw) as PersistedState;
-      if (data.sessions?.length) {
-        app.sessions = data.sessions;
-        for (const session of app.sessions) {
-          for (const branch of session.branches) {
-            for (const node of branch.nodes) normalizeNode(node);
-          }
-        }
-        const idx = app.sessions.findIndex((s) => s.id === data.sessionId);
-        const session = app.sessions[idx >= 0 ? idx : 0];
-        app.session = session;
-        app.sessionId = session.id;
-        const first = session.branches.flatMap((b) => b.nodes)[0]?.id ?? '';
-        const savedNode = session.branches.flatMap((b) => b.nodes).find((n) => n.id === data.activeNodeId);
-        app.activeNodeId = savedNode?.id ?? first;
-        app.branchTarget = app.activeNodeId ? 'active' : 'new';
-      }
-      if (Array.isArray(data.glossary)) {
-        app.glossary = data.glossary;
-      }
-    }
-    syncIdSequence();
-  } catch {
-    /* localStorage corrupto o no disponible: se usa la sesión vacía */
-  }
-}
-
-/** Serializa el estado actual para guardarlo en localStorage. */
-export function serializeAppState(): string {
-  return JSON.stringify({
-    sessions: app.sessions,
-    sessionId: app.sessionId,
-    activeNodeId: app.activeNodeId,
-    glossary: app.glossary
-  });
-}
-
-/** Persiste el estado serializado en localStorage. Devuelve false si falla la cuota. */
-export function saveAppState(serialized: string): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, serialized);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function applySessions(sessions: Session[]) {
@@ -99,31 +38,44 @@ function applySessions(sessions: Session[]) {
   syncIdSequence();
 }
 
-export async function hydrateFromServer() {
+/** Hidrata el estado global directamente desde PostgreSQL a través de la API. */
+export async function hydrateFromServer(): Promise<boolean> {
   try {
     const res = await fetch('/api/sessions');
-    if (!res.ok) return;
-    const data = (await res.json()) as { sessions?: Session[] };
+    if (!res.ok) return false;
+    const data = (await res.json()) as { sessions?: Session[]; glossary?: Term[] };
     if (data.sessions?.length) {
       applySessions(data.sessions);
-      return;
+    } else {
+      syncIdSequence();
     }
-    if (app.sessions.length) {
-      await saveSessionsToServer(app.sessions);
+    if (Array.isArray(data.glossary) && data.glossary.length) {
+      app.glossary = data.glossary;
     }
+    return true;
   } catch {
-    /* servidor no disponible: se mantiene localStorage */
+    return false;
   }
 }
 
-export async function saveSessionsToServer(sessions: Session[]) {
+export async function deleteBranchOnServer(branchId: string): Promise<boolean> {
   try {
-    await fetch('/api/sessions', {
+    const res = await fetch(`/api/branches/${encodeURIComponent(branchId)}`, { method: 'DELETE' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveSessionsToServer(sessions: Session[], glossary?: Term[]): Promise<boolean> {
+  try {
+    const res = await fetch('/api/sessions', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessions }),
+      body: JSON.stringify({ sessions, ...(glossary ? { glossary } : {}) }),
     });
+    return res.ok;
   } catch {
-    /* offline o fallo de red: localStorage conserva el estado */
+    return false;
   }
 }

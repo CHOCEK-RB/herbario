@@ -3,10 +3,22 @@
    ============================================================ */
 
 .composer {
+  position: relative;
   width: 100%;
-  max-width: 860px;
+  max-width: 1180px;
+  min-width: 0;
   margin: 0 auto;
   padding-top: 4px;
+}
+.composer::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--paper));
 }
 .composer-box {
   border: 1px solid var(--line-strong);
@@ -269,19 +281,26 @@ button.brief-chip:hover { border-color: var(--moss-mid); background: var(--moss-
   font-size: 14.5px;
   line-height: 1.5;
   min-height: 30px;
-  max-height: 132px;
+  max-height: 168px;
+  overflow-y: hidden;
   padding: 4px 2px;
   color: var(--ink);
 }
 .composer textarea::placeholder { color: var(--muted-soft); }
 .composer-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
 .composer-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--muted); }
+.composer-hint.over { color: var(--danger); font-weight: 600; }
 .composer-hint svg { width: 12px; height: 12px; color: var(--moss); }
 .composer-hint .sep { color: var(--line-strong); }
-.composer-actions { display: flex; gap: 6px; margin-left: auto; }
+.composer-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.composer-btns { display: inline-flex; align-items: center; gap: 6px; }
+.photo-btn { border-color: var(--line); background: var(--panel-2); color: var(--ink-soft); }
+.photo-btn:hover { border-color: var(--moss-mid); background: var(--moss-soft); color: var(--moss-dark); }
 
+.registry-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.registry-label { font-size: 12px; color: var(--muted); font-weight: 500; }
 .registry { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--panel-2); border: 1px solid var(--line); }
-.registry button { border: 0; background: transparent; padding: 3px 7px; border-radius: 5px; font-size: 12px; color: var(--muted); }
+.registry button { border: 0; background: transparent; padding: 3px 8px; border-radius: 5px; font-size: 12px; color: var(--muted); }
 .registry button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent); }
 
 /* ============================================================
@@ -296,9 +315,11 @@ button.brief-chip:hover { border-color: var(--moss-mid); background: var(--moss-
   padding: 9px 10px;
   background: var(--panel);
   font-size: 12.5px;
-  transition: border-color 140ms var(--ease), box-shadow 160ms var(--ease), transform 140ms var(--ease);
+  transition: border-color 140ms var(--ease), box-shadow 160ms var(--ease);
 }
-.card:hover { box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.card:hover { box-shadow: var(--shadow-sm); border-color: var(--line-strong); }
+.card:has(.more[open]),
+.card:focus-within { z-index: 20; }
 .card.hecho { border-left-color: var(--moss); background: linear-gradient(100deg, var(--moss-soft), var(--panel) 62%); }
 .card.supuesto { border-left-color: var(--terracotta); border-left-style: dashed; background: linear-gradient(100deg, var(--terracotta-soft), var(--panel) 62%); }
 .card.preferencia { border-left-color: var(--ochre); background: linear-gradient(100deg, var(--ochre-soft), var(--panel) 62%); }
@@ -364,9 +385,9 @@ button.brief-chip:hover { border-color: var(--moss-mid); background: var(--moss-
 .more[open] .more-toggle .chevron { transform: rotate(-90deg); }
 .more-menu {
   position: absolute;
-  right: 0;
+  left: 0;
   top: calc(100% + 5px);
-  z-index: 8;
+  z-index: 30;
   display: grid;
   gap: 2px;
   min-width: 160px;
@@ -378,4 +399,12 @@ button.brief-chip:hover { border-color: var(--moss-mid); background: var(--moss-
   animation: pop-in 140ms var(--ease) both;
 }
 .more-menu .btn { justify-content: flex-start; }
+.confirm-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sienna-dark, var(--ink));
+}
 

@@ -34,6 +34,7 @@
 
   let editing = $state<false | 'edit' | 'correct'>(false);
   let draft = $state('');
+  let confirmingRemove = $state(false);
 
   const labels: Record<Card['type'], string> = {
     hecho: 'Dato',
@@ -134,11 +135,17 @@
     </div>
   {:else if !compact}
     <div class="actions">
-      {#if card.type === 'hecho'}
+      {#if confirmingRemove}
+        <span class="confirm-inline">
+          <span>¿Quitar de esta respuesta?</span>
+          <button class="btn tiny stop" onclick={() => { confirmingRemove = false; removeCard(card); }}>Sí, quitar</button>
+          <button class="btn tiny ghost" onclick={() => (confirmingRemove = false)}>Cancelar</button>
+        </span>
+      {:else if card.type === 'hecho'}
         <button class="btn tiny" onclick={() => begin('edit')}><Pencil size={12} /> Editar</button>
         <button
           class="btn tiny ghost"
-          onclick={() => confirm('¿Quitar esta carta de la lámina?') && removeCard(card)}
+          onclick={() => (confirmingRemove = true)}
         >
           <Trash size={12} /> Quitar
         </button>
@@ -155,7 +162,7 @@
             <button class="btn tiny ghost" onclick={() => begin('correct')}><Pencil size={12} /> Corregir</button>
             <button class="btn tiny ghost" onclick={() => ignoreCard(card)}><EyeOff size={12} /> Ignorar</button>
             <button class="btn tiny ghost" onclick={() => nextScope(card)}><Globe size={12} /> Alcance: {scopeLabels[card.scope] ?? card.scope}</button>
-            <button class="btn tiny ghost" onclick={() => confirm('¿Quitar esta suposición?') && removeCard(card)}><Trash size={12} /> Quitar</button>
+            <button class="btn tiny ghost" onclick={() => (confirmingRemove = true)}><Trash size={12} /> Quitar</button>
           </div>
         </details>
       {:else if card.type === 'preferencia'}
@@ -168,7 +175,7 @@
           </summary>
           <div class="more-menu">
             <button class="btn tiny ghost" onclick={() => nextScope(card)}><Globe size={12} /> Alcance: {scopeLabels[card.scope] ?? card.scope}</button>
-            <button class="btn tiny ghost" onclick={() => confirm('¿Descartar esta preferencia?') && removeCard(card)}><Trash size={12} /> Descartar</button>
+            <button class="btn tiny ghost" onclick={() => (confirmingRemove = true)}><Trash size={12} /> Descartar</button>
           </div>
         </details>
       {:else}

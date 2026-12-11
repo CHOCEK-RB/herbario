@@ -245,134 +245,97 @@ export const demoBranches: Branch[] = [
     ],
   },
   {
-    id: "demo-identificar",
-    name: "Identificar una planta",
+    id: "demo-cuidar",
+    name: "Cuidar una planta",
     species: "Monstera deliciosa",
     closed: false,
     nodes: [
       node({
-        id: "demo-identificar-1",
-        branchId: "demo-identificar",
-        title: "Identificar una monstera por sus hojas y raíces",
+        id: "demo-cuidar-1",
+        branchId: "demo-cuidar",
+        title: "Rutina semanal de revisión y riego",
         species: "Monstera deliciosa",
         date: "2026-11-01",
         generatedAt: "2026-11-01 10:20",
         pinned: true,
         brief: {
-          goal: "identificar",
+          goal: "cuidar",
           light: "indirecta",
+          water: "medio",
+          soil: "seca",
           space: "amplio",
         },
         prompt:
-          "Me regalaron una planta y no sé qué es. Tiene hojas grandes, verdes y brillantes, con agujeros y cortes en los bordes. También le salen raíces aéreas cerca del tallo. ¿Puede ser una monstera?",
+          "Ya tengo mi monstera en su lugar con luz indirecta. Quiero una rutina simple para cuidarla en el día a día sin pasarme de agua.",
         esencia:
-          "Sí: las hojas grandes con fenestraciones y las raíces aéreas apuntan a Monstera deliciosa. La adansonii tiene hojas más pequeñas y agujeros alargados; el philodendron no abre cortes tan grandes.",
+          "Elige un día fijo a la semana para revisarla, mete el dedo en la tierra y riega solo si está seca hasta que salga agua por abajo; después vacía siempre el plato.",
         terms: [
           {
-            word: "fenestración",
-            plain: "agujero o corte en la hoja",
-            def: "Abertura natural de la hoja que deja pasar la luz y reduce la resistencia al viento.",
-          },
-          {
-            word: "raíz aérea",
-            plain: "raíz que sale del tallo",
-            def: "Raíz que nace fuera del sustrato y ayuda a la planta a trepar y sujetarse.",
+            word: "luz indirecta",
+            plain: "luz sin sol directo",
+            def: "Claridad cerca de una ventana sin que el sol fuerte queme las hojas.",
           },
         ],
-        actions: ["Mira el patrón de los agujeros", "Cuenta las raíces aéreas", "Compara el tamaño de la hoja"],
+        actions: [
+          "Elige un día fijo de la semana para revisarla",
+          "Mete el dedo en la tierra para comprobar si está seca o húmeda",
+          "Riega solo si está seca hasta que salga agua por abajo y vacía el plato",
+          "Si vas a salir de viaje, deja estas mismas instrucciones a quien la riegue",
+        ],
         params: [
-          { label: "Hoja", value: "Grande con cortes" },
-          { label: "Agujeros", value: "Fenestraciones" },
-          { label: "Raíces", value: "Aéreas" },
-          { label: "Especie", value: "Monstera deliciosa" },
+          { label: "Revisión", value: "1 día fijo / semana" },
+          { label: "Riego", value: "Solo si tierra seca" },
+          { label: "Luz", value: "Indirecta" },
+          { label: "Ajustes", value: "Uno cada 1–2 semanas" },
         ],
         sections: [
           POR_QUE(
-            "La forma de la hoja y la presencia de raíces aéreas separan la monstera de otros filodendros de interior.",
+            "Tocar la tierra cada semana evita regar de más cuando hace frío o de menos cuando hace calor.",
           ),
-          VIGILAR("Las hojas jóvenes pueden no tener agujeros; no descartes la especie por una sola hoja."),
+          VIGILAR("Si aparecen varias hojas amarillas, bichos o mal olor en la tierra, deja la rutina normal y pasa a resolver el problema."),
         ],
         cards: [
-          card("hecho", "Hojas grandes, verdes y brillantes con agujeros", {
-            sourceText: "hojas grandes, verdes y brillantes, con agujeros y cortes",
+          card("hecho", "Planta ubicada en luz indirecta", {
+            sourceText: "en su lugar con luz indirecta",
           }),
-          card("hecho", "Raíces aéreas cerca del tallo", { sourceText: "le salen raíces aéreas cerca del tallo" }),
-          card("supuesto", "La planta tiene más de un año", { confidence: "media" }),
-          card("supuesto", "Está ubicada en interior", { confidence: "alta" }),
-          card("artefacto", "Ficha de identificación de Monstera deliciosa", { scope: "especie" }),
+          card("supuesto", "La maceta tiene agujeros y plato debajo", { confidence: "alta" }),
+          card("artefacto", "Rutina semanal de cuidado de Monstera deliciosa", { scope: "especie" }),
         ],
       }),
       node({
-        id: "demo-identificar-2",
-        branchId: "demo-identificar",
-        parentId: "demo-identificar-1",
-        title: "Diferenciar deliciosa de adansonii",
-        species: "Monstera deliciosa",
-        date: "2026-11-02",
-        generatedAt: "2026-11-02 16:05",
-        brief: {
-          goal: "identificar",
-          light: "indirecta",
-          space: "amplio",
-        },
-        prompt: "¿Cómo sé si es deliciosa o adansonii? Mirándola de cerca, las hojas no son enormes.",
-        esencia:
-          "La adansonii tiene hojas más pequeñas, estrechas y con agujeros alargados que no llegan al borde; la deliciosa desarrolla hojas anchas en corazón y cortes profundos. El grosor del tallo y la forma del agujero deciden.",
-        terms: [
-          {
-            word: "entrenudo",
-            plain: "tramo de tallo entre dos hojas",
-            def: "Distancia entre un nudo y el siguiente; es mucho más grueso y corto en M. deliciosa.",
-          },
-        ],
-        actions: ["Mide una hoja adulta", "Revisa si el agujero llega al borde", "Compara el grosor del tallo"],
-        params: [
-          { label: "Hoja", value: "Tamaño y forma" },
-          { label: "Agujero", value: "Corte al borde vs. cerrado" },
-        ],
-        sections: [
-          POR_QUE(
-            "La adansonii es una trepadora de hoja pequeña y fina; la deliciosa desarrolla tallos gruesos y hojas mucho mayores con el tiempo.",
-          ),
-        ],
-        cards: [
-          card("hecho", "Las hojas no son enormes", { sourceText: "las hojas no son enormes" }),
-          card("supuesto", "La planta es joven y aún no muestra su tamaño adulto", { confidence: "media" }),
-        ],
-      }),
-      node({
-        id: "demo-identificar-3",
-        branchId: "demo-identificar",
-        parentId: "demo-identificar-1",
-        title: "Si las hojas nuevas no tienen agujeros",
+        id: "demo-cuidar-2",
+        branchId: "demo-cuidar",
+        parentId: "demo-cuidar-1",
+        title: "Ajustar un solo cuidado al cambiar de estación",
         species: "Monstera deliciosa",
         date: "2026-11-04",
         generatedAt: "2026-11-04 09:50",
         brief: {
-          goal: "identificar",
+          goal: "cuidar",
           light: "poca",
-          space: "amplio",
+          water: "medio",
         },
-        prompt: "Le salió un brote nuevo, pero las hojas nuevas no tienen agujeros. ¿Sigue siendo una monstera?",
+        prompt: "Empezó el frío y la planta dejó de sacar hojas nuevas. ¿Qué ajuste hago sin dañarla?",
         esencia:
-          "Las hojas jóvenes de Monstera deliciosa nacen enteras y sin fenestraciones; los cortes aparecen cuando la planta madura y recibe suficiente luz. Si nunca aparecen en hojas adultas, revisa la iluminación antes de dudar de la especie.",
-        terms: [
-          {
-            word: "hoja juvenil",
-            plain: "hoja joven aún sin cortes",
-            def: "Primera etapa de crecimiento en la que la hoja conserva forma de corazón entero.",
-          },
+          "Con menos luz y más frío el crecimiento se frena y la tierra tarda más en secar. Haz un solo ajuste: espacia el riego, espera 1–2 semanas y vuelve atrás si notas que empeora.",
+        terms: [],
+        actions: [
+          "Haz un solo ajuste: espera más días entre riegos guiándote con el dedo",
+          "Toma una foto hoy para recordar cómo se veía",
+          "Espera 1–2 semanas sin cambiar luz ni maceta al mismo tiempo",
         ],
-        actions: ["Espera a que la planta saque 2-3 hojas más", "Acércala a una ventana con luz indirecta"],
-        params: [{ label: "Fenestraciones", value: "Aparecen al madurar" }],
+        params: [
+          { label: "Ajuste", value: "Espaciar riego" },
+          { label: "Espera", value: "1–2 semanas" },
+        ],
         sections: [
           VIGILAR(
-            "Si todas las hojas adultas siguen sin agujeros tras meses de buena luz, podría ser un philodendron.",
+            "Si tras el ajuste las hojas se decaen o empeoran, vuelve a dejarla como estaba antes.",
           ),
         ],
         cards: [
-          card("hecho", "Las hojas nuevas salen sin agujeros", { sourceText: "las hojas nuevas no tienen agujeros" }),
-          card("supuesto", "La planta recibe poca luz", { confidence: "media" }),
+          card("hecho", "Cambió el clima a más frío y no saca hojas nuevas", { sourceText: "Empezó el frío y la planta dejó de sacar hojas nuevas" }),
+          card("supuesto", "No le da aire frío ni calefacción directa", { confidence: "media" }),
         ],
       }),
     ],

@@ -21,6 +21,11 @@ export interface Brief {
   space?: 'pequeno' | 'amplio' | '';
   since?: 'menos_semana' | 'semanas' | 'meses' | '';
   recent?: 'abono' | 'trasplante' | 'nada' | '';
+  soil?: 'seca' | 'humeda' | 'mal_olor' | '';
+  urgency?: 'normal' | 'varias' | 'grave' | '';
+  drafts?: 'si' | 'no' | '';
+  travel?: 'si' | 'no' | '';
+  gifted?: 'si' | 'no' | '';
 }
 
 export interface Card {
@@ -47,6 +52,13 @@ export interface Section {
 export interface Param {
   label: string;
   value: string;
+}
+
+export interface FollowUpQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  why?: string;
 }
 
 export type PlantArt = 'upright' | 'stems' | 'rosette' | 'trailing' | 'cactus' | 'fern' | 'orchid' | 'palm';
@@ -77,6 +89,8 @@ export interface KnowledgeNode {
   date: string;
   prompt: string;
   image?: string;
+  visualObservations?: string[];
+  speciesConfidence?: Confidence;
   esencia: string;
   terms: Term[];
   replaced: Record<string, string>;
@@ -85,6 +99,7 @@ export interface KnowledgeNode {
   sections: Section[];
   cards: Card[];
   candidates?: Candidate[];
+  followUpQuestions?: FollowUpQuestion[];
   brief?: Brief;
   model: string;
   version: number;

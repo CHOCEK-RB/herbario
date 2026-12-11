@@ -57,15 +57,6 @@ export function switchSession(id: string, nodeId = "") {
   syncUrl(firstNode?.branchId, first || undefined);
 }
 
-export function createSession(title: string) {
-  const name = title.trim();
-  if (!name) return;
-  const session: Session = { id: uid("ses"), title: name, branches: [] };
-  app.sessions.push(session);
-  switchSession(session.id);
-  toast(`Cuaderno «${name}» creado`);
-}
-
 export function branchOf(node: KnowledgeNode | undefined): Branch | undefined {
   if (!node) return undefined;
   return app.session.branches.find((b) => b.id === node.branchId);
@@ -82,10 +73,6 @@ export function activeBranch(): Branch | undefined {
 export function childrenOf(node: KnowledgeNode | undefined): KnowledgeNode[] {
   if (!node) return [];
   return allNodes().filter((n) => n.parentId === node.id);
-}
-
-export function lineCount(node: KnowledgeNode | undefined): number {
-  return childrenOf(node).length;
 }
 
 /** Nodo del que nace una «Reformular» pendiente, si la hay. */
@@ -147,11 +134,6 @@ export function inheritedCards(node: KnowledgeNode | undefined): Card[] {
     }
   }
   return out;
-}
-
-export function pinnedNodes(everywhere = false): KnowledgeNode[] {
-  const nodes = everywhere ? allNodesEverywhere() : allNodes();
-  return nodes.filter((n) => n.pinned);
 }
 
 export function openNode(id: string) {
@@ -216,18 +198,6 @@ export function openLedger(tab: "lamina" | "heredado" = "lamina") {
   app.searchOpen = false;
 }
 
-export function renameBranch(branch: Branch, name: string) {
-  const clean = name.trim();
-  if (!clean) return;
-  branch.name = clean;
-  toast("Rama renombrada");
-}
-
-export function toggleBranchClosed(branch: Branch) {
-  branch.closed = !branch.closed;
-  toast(branch.closed ? "Rama cerrada: sigue buscable" : "Rama reabierta");
-}
-
 export function deleteBranch(branch: Branch) {
   const wasActive = branch.nodes.some((n) => n.id === app.activeNodeId);
   const nextBranches = app.session.branches.filter((b) => b.id !== branch.id);
@@ -245,10 +215,9 @@ export function deleteBranch(branch: Branch) {
     syncUrl(nextBranch?.id, nextNode?.id, true);
   }
   if (typeof window !== "undefined" && !app.stress) {
-    void import("../persistence").then(({ saveAppState, saveSessionsToServer, serializeAppState }) => {
-      saveAppState(serializeAppState());
-      void saveSessionsToServer(app.sessions);
-    });
+    void import("../persistence").then(({ deleteBranchOnServer }) =>
+      deleteBranchOnServer(branch.id),
+    );
   }
   toast(`Chat «${branch.name}» eliminado`);
 }

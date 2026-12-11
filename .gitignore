@@ -11,4 +11,7 @@ dist/
 .DS_Store
 *.sqlite*
 *.db*
-data/
+/data/
+
+# Capturas y material de referencia local
+/assets/

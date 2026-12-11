@@ -72,7 +72,7 @@ export interface AoiMetrics {
 }
 
 export interface GazeSessionReport {
-  version: '1.0';
+  version: '1.1';
   filename: string;
   startedAt: string;
   endedAt: string;
@@ -83,8 +83,11 @@ export interface GazeSessionReport {
   };
   route: string;
   calibrated: boolean;
+  cursorAssistEnabled: boolean;
   calibrationAccuracyPct: number | null;
   calibrationErrorPx: number | null;
+  calibrationErrorPctDiagonal: number | null;
+  calibrationWorstErrorPx: number | null;
   summary: {
     totalSamples: number;
     totalFixations: number;

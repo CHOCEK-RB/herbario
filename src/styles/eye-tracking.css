@@ -111,7 +111,7 @@
   border: 1px solid var(--line-strong);
   background: var(--panel);
   box-shadow: var(--shadow-lg);
-  max-width: min(700px, calc(100vw - 32px));
+  max-width: min(440px, calc(100vw - 32px));
 }
 
 .gaze-cal-banner p {
@@ -418,37 +418,56 @@
   background: color-mix(in srgb, #c83e37 10%, transparent);
 }
 
-/* Ocultar el punto nativo de WebGazer */
-#webgazerGazeDot {
-  display: none !important;
+/* Video propio para MediaPipe FaceLandmarker (siempre sin display:none) */
+.gaze-video-box {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 240px;
+  height: 180px;
+  opacity: 0.001;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
 }
 
-/* Mantener el contenedor de video activo (sin display:none) para que Chrome no congele los frames */
-#webgazerVideoContainer {
-  display: block !important;
-  position: fixed !important;
-  left: 0 !important;
-  top: 0 !important;
-  opacity: 0.001 !important;
-  pointer-events: none !important;
-  z-index: -1 !important;
+.gaze-video-box video,
+.gaze-video-box canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
 }
 
-body.gaze-show-video #webgazerVideoContainer {
-  display: block !important;
-  position: fixed !important;
-  left: 50% !important;
-  top: 27% !important;
-  bottom: auto !important;
-  opacity: 1 !important;
-  transform: translate(-50%, -50%) scale(0.62) !important;
-  transform-origin: center center !important;
-  z-index: 80 !important;
-  border-radius: 12px !important;
-  overflow: hidden !important;
-  border: 2px solid rgba(255, 255, 255, 0.75) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
-  pointer-events: none !important;
+.gaze-video-box.visible {
+  left: 50%;
+  top: 27%;
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  z-index: 80;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.gaze-face-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(185, 28, 28, 0.88);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gaze-face-tag.ok {
+  background: rgba(21, 128, 61, 0.9);
 }
 
 @media (max-width: 640px) {

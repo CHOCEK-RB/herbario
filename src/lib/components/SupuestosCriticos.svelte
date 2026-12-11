@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Check, Pencil } from '@lucide/svelte';
-  import { activeNode, confirmCard, correctCard, openLedger, unconfirmed } from '#lib/store.svelte';
+  import { activeNode, confirmCard, correctCard, openLedger, recalc, unconfirmed } from '#lib/store.svelte';
 
   const node = $derived(activeNode());
   const critical = $derived(unconfirmed(node));
@@ -15,11 +15,17 @@
   }
 
   function save() {
-    if (!critical.length) return;
+    if (!critical.length) return false;
     const text = draft.trim();
-    if (!text) return;
+    if (!text) return false;
     correctCard(critical[0], text);
     editing = false;
+    return true;
+  }
+
+  function saveAndRecalc() {
+    if (!node) return;
+    if (save()) recalc(node);
   }
 
   function cancel() {
@@ -34,8 +40,8 @@
     <div class="bar-text">
       <strong>
         {critical.length === 1
-          ? 'Asumí algo que no me dijiste'
-          : `Asumí ${critical.length} cosas que no me dijiste (1 de ${critical.length})`}
+          ? 'Para esta respuesta asumí que:'
+          : `Para esta respuesta asumí ${critical.length} cosas (1 de ${critical.length}):`}
       </strong>
 
       {#if !editing}
@@ -51,7 +57,8 @@
           }}
         >
           <input bind:value={draft} aria-label="Corregir supuesto" />
-          <button class="btn tiny primary" type="submit">Guardar</button>
+          <button class="btn tiny" type="submit">Guardar</button>
+          <button class="btn tiny primary" type="button" onclick={saveAndRecalc}>Guardar y recalcular</button>
           <button class="btn tiny ghost" type="button" onclick={cancel}>Cancelar</button>
         </form>
       {/if}

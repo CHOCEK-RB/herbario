@@ -363,14 +363,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.tree-stat:nth-child(1) { background: linear-gradient(120deg, var(--moss-soft), var(--panel) 70%); border-color: color-mix(in srgb, var(--moss) 24%, transparent); }
-.tree-stat:nth-child(1) svg { color: var(--moss); }
-.tree-stat:nth-child(2) { background: linear-gradient(120deg, var(--olive-soft), var(--panel) 70%); border-color: color-mix(in srgb, var(--olive) 24%, transparent); }
-.tree-stat:nth-child(2) svg { color: var(--olive); }
-.tree-stat:nth-child(3) { background: linear-gradient(120deg, var(--ochre-soft), var(--panel) 70%); border-color: color-mix(in srgb, var(--ochre) 24%, transparent); }
-.tree-stat:nth-child(3) svg { color: var(--ochre); }
-.tree-stat:nth-child(4) { background: linear-gradient(120deg, var(--plum-soft), var(--panel) 70%); border-color: color-mix(in srgb, var(--plum) 24%, transparent); }
-.tree-stat:nth-child(4) svg { color: var(--plum); }
 
 .tree-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
 .tree-body {

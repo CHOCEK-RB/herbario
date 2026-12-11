@@ -16,7 +16,7 @@ export const app = $state({
   activeNodeId: "",
   forkFromId: "",
   mode: "sesiones" as "sesiones" | "biblioteca",
-  registry: "divulgativo" as "llano" | "divulgativo" | "experto",
+  registry: "llano" as "llano" | "divulgativo" | "experto",
   composer: "",
   composerImage: "",
   brief: {} as Brief,
@@ -47,15 +47,6 @@ export const app = $state({
 
 // Una sola fuente para la sesión activa: evita dos proxies del mismo objeto.
 app.sessions = [app.session];
-
-/** Añade las tres consultas de ejemplo a una sesión ya guardada, una sola vez. */
-export function ensureDemoTasks() {
-  const existing = new Set(app.session.branches.map((branch) => branch.id));
-  const missing = demoBranches.filter((branch) => !existing.has(branch.id));
-  if (!missing.length) return false;
-  app.session.branches.unshift(...structuredClone(missing));
-  return true;
-}
 
 /**
  * Al recargar, el contador de ids vuelve a empezar y puede repetir uno guardado
@@ -93,10 +84,6 @@ export function toast(message: string) {
 
 let genTimer: ReturnType<typeof setInterval> | null = null;
 let genAbort: AbortController | null = null;
-
-export function setGenTimer(next: ReturnType<typeof setInterval> | null) {
-  genTimer = next;
-}
 
 export function setGenAbort(next: AbortController | null) {
   genAbort = next;

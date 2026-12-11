@@ -29,10 +29,10 @@
   }
 </script>
 
-<section class="context-strip" aria-label="Contexto de esta respuesta" bind:this={panel}>
+<section class="context-strip" aria-label="Base de esta respuesta" bind:this={panel}>
   <div class="context-head">
     <div>
-      <h2><Layers size={15} /> Contexto de esta respuesta</h2>
+      <h2><Layers size={15} /> Base de esta respuesta</h2>
       <p>Tus datos, lo que la IA supuso y lo que propuso. Tu mensaje está arriba, siempre visible.</p>
     </div>
     <button class="btn tiny ghost" onclick={() => openLedger('lamina')}><ScrollText size={13} /> Ver en Memoria</button>
@@ -44,11 +44,14 @@
       class:active={open === 'user'}
       aria-expanded={open === 'user'}
       onclick={() => toggle('user')}
-      aria-label={`Tus datos: ${userCount}`}
     >
       <span class="voice-icon" aria-hidden="true"><UserRound size={16} /></span>
-      <strong>{userCount}</strong>
-      <span class="voice-label">Tus datos</span>
+      <span class="voice-body">
+        <span class="voice-top">
+          <strong>{userCount}</strong>
+          <span class="voice-label">Tus datos</span>
+        </span>
+      </span>
       <span class="voice-cue">
         <span class="cue-text">{open === 'user' ? 'Ocultar' : 'Ver'}</span>
         <ChevronDown class="chevron" size={13} />
@@ -59,12 +62,15 @@
       class:active={open === 'assumed'}
       aria-expanded={open === 'assumed'}
       onclick={() => toggle('assumed')}
-      aria-label={`La IA supuso: ${assumed.length}${pending ? `, ${pending} por confirmar` : ''}`}
     >
       <span class="voice-icon" aria-hidden="true"><Lightbulb size={16} /></span>
-      <strong>{assumed.length}</strong>
-      <span class="voice-label">La IA supuso</span>
-      {#if pending}<span class="pending">{pending} por confirmar</span>{/if}
+      <span class="voice-body">
+        <span class="voice-top">
+          <strong>{assumed.length}</strong>
+          <span class="voice-label">La IA supuso</span>
+        </span>
+        {#if pending}<span class="pending">{pending} por confirmar</span>{/if}
+      </span>
       <span class="voice-cue">
         <span class="cue-text">{open === 'assumed' ? 'Ocultar' : 'Ver'}</span>
         <ChevronDown class="chevron" size={13} />
@@ -75,11 +81,14 @@
       class:active={open === 'proposed'}
       aria-expanded={open === 'proposed'}
       onclick={() => toggle('proposed')}
-      aria-label={`La IA propuso: ${proposed.length}`}
     >
       <span class="voice-icon" aria-hidden="true"><WandSparkles size={16} /></span>
-      <strong>{proposed.length}</strong>
-      <span class="voice-label">La IA propuso</span>
+      <span class="voice-body">
+        <span class="voice-top">
+          <strong>{proposed.length}</strong>
+          <span class="voice-label">La IA propuso</span>
+        </span>
+      </span>
       <span class="voice-cue">
         <span class="cue-text">{open === 'proposed' ? 'Ocultar' : 'Ver'}</span>
         <ChevronDown class="chevron" size={13} />

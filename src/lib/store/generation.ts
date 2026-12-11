@@ -31,14 +31,19 @@ function applyGenerated(node: KnowledgeNode, content: Generated) {
   const prevActions = node.actions.length;
   const prevEsencia = node.esencia;
 
+  if (content.title) node.title = content.title;
+  if (content.task) node.brief = { ...(node.brief ?? {}), goal: content.task };
   node.esencia = content.esencia;
   node.terms = content.terms;
   node.actions = content.actions;
   node.params = content.params;
   node.sections = content.sections;
   node.candidates = content.candidates;
+  node.followUpQuestions = content.followUpQuestions;
   node.milestones = content.milestones;
   node.species = content.species || node.species;
+  node.speciesConfidence = content.speciesConfidence;
+  node.visualObservations = content.visualObservations;
   node.cards = mergeGenerated(node.cards, content.cards);
   node.status = "lista";
   node.staleReason = undefined;
@@ -83,18 +88,31 @@ async function runLlmOrFallback(
       registry: app.registry,
       parent,
       activeCards,
+      knownTerms: app.glossary.map((t) => t.word),
       signal: controller.signal,
-      onPartial: ({ esencia, done }) => {
+      onPartial: ({ title, esencia, actions, cards, done }) => {
         if (controller.signal.aborted) return;
+        if (title) target.title = title;
         if (esencia) target.esencia = esencia;
+        if (actions?.length) target.actions = actions;
+        if (cards?.length) target.cards = mergeGenerated(target.cards, cards);
         if (typeof done === "number" && done > target.done) {
           target.done = Math.min(done, Math.max(target.milestones.length - 1, 0));
         }
       },
     });
     if (controller.signal.aborted) return;
-    if (!branch.species && generated.species) branch.species = generated.species;
-    if (generated.candidates?.length) target.title = "Tres opciones para elegir";
+    if (!branch.species && generated.species && generated.species !== "Sin definir") {
+      branch.species = generated.species;
+    }
+    if (branch.name === "Nueva planta") {
+      if (generated.species && generated.species !== "Sin definir" && generated.species !== "Selección") {
+        branch.name = generated.species.split(" (")[0].trim();
+      } else if (generated.title) {
+        branch.name = generated.title;
+      }
+    }
+    if (generated.candidates?.length && !generated.title) target.title = "Tres opciones para elegir";
     target.model = model;
     applyGenerated(target, generated);
     toast(doneToast ?? `Lámina lista · ${model}`);
@@ -104,6 +122,7 @@ async function runLlmOrFallback(
     }
     console.warn("[Herbario LLM] Fallback local:", err);
     const fallback = buildContent(input, branch, brief);
+    if (!target.title) target.title = titleFor(input, brief);
     if (!branch.species && fallback.species) branch.species = fallback.species;
     if (fallback.candidates?.length) target.title = "Tres opciones para elegir";
     target.model = "motor-local (fallback)";
@@ -238,6 +257,7 @@ async function enrichCandidateWithLlm(
       registry: app.registry,
       parent,
       activeCards,
+      knownTerms: app.glossary.map((t) => t.word),
     });
     target.model = model;
     applyGenerated(target, generated);
@@ -268,14 +288,15 @@ export function chooseCandidate(c: Candidate) {
     id: uid("n"),
     branchId: branch.id,
     parentId: parent?.id,
-    title: `Cuidar ${c.name}`,
+    title: `Ubicar y cuidar ${c.name}`,
     species: c.scientific,
-    prompt: `Elegiste ${c.name}. ¿Cómo la cuido en casa?`,
-    esencia: `${c.name} encaja porque ${c.fit.toLowerCase()}. La clave: ${c.needs.toLowerCase()}.`,
+    prompt: `Elegiste ${c.name}. ¿Cómo la ubico y la cuido en casa?`,
+    esencia: `${c.name} encaja porque ${c.fit.toLowerCase()}. Al llegar a casa ubícala en su sitio, riégala solo si la tierra está seca y déjala unos días sin moverla.`,
     actions: [
-      `Luz: ${c.light.toLowerCase()}`,
-      `Riego: ${c.water.toLowerCase()}`,
-      "Comprueba el drenaje antes de regar",
+      "Consigue maceta con drenaje y tierra suelta si la planta lo necesita",
+      `Colócala en el lugar elegido (${c.light.toLowerCase()}), lejos de corrientes`,
+      "Mete el dedo en la tierra y riégala por primera vez solo si está seca; vacía el plato",
+      "Déjala en ese mismo lugar unos días para que se acostumbre",
     ],
     params: [
       { label: "Luz", value: c.light },
@@ -286,11 +307,11 @@ export function chooseCandidate(c: Candidate) {
     sections: [
       { title: "Por qué encaja", body: `${c.fit}. ${c.needs}.` },
       {
-        title: "Qué vigilar",
+        title: "Rutina y qué vigilar",
         body:
           c.pets === "toxica"
-            ? "Manténla fuera del alcance de gatos y perros."
-            : "Revisa las hojas nuevas y el drenaje cada semana.",
+            ? "Manténla fuera del alcance de mascotas y niños. Elige un día fijo a la semana para tocar la tierra antes de regar."
+            : "Elige un día fijo a la semana para tocar la tierra y revisar hojas nuevas; riega solo si está seca.",
       },
     ],
     cards: [
@@ -328,10 +349,6 @@ export function chooseCandidate(c: Candidate) {
   syncUrl(branch.id, liveNode.id);
   toast(`${c.name} elegida: rama creada`);
   void enrichCandidateWithLlm(liveNode, branch, parent);
-}
-
-export function branchSuggestion(input: string): string {
-  return titleFor(input);
 }
 
 export const MAX_PROMPT_CHARS = 4000;
@@ -410,7 +427,6 @@ export function send(
   if (!branch) return false;
 
   const brief: Brief = { ...detectBrief(text), ...app.brief };
-  const nodeTitle = titleFor(text, brief);
   const pre = assumptions.slice(0, 3).map((a) =>
     card("supuesto", a.text, {
       phase: "entrada",
@@ -424,7 +440,7 @@ export function send(
     id: uid("n"),
     branchId: branch.id,
     parentId,
-    title: nodeTitle,
+    title: "",
     species: branch.species || named || "",
     date: new Date().toISOString().slice(0, 10),
     prompt: text,
@@ -456,6 +472,64 @@ export function send(
   syncUrl(branch.id, liveNode.id);
   toast("Consultando modelo…");
   void runLlmOrFallback(liveNode, text, branch, brief, parent);
+  return true;
+}
+
+export function refineWithAnswers(
+  sourceNode: KnowledgeNode,
+  answers: { question: string; answer: string }[],
+): boolean {
+  const clean = answers
+    .map((a) => ({ question: a.question.trim(), answer: a.answer.trim() }))
+    .filter((a) => a.question && a.answer);
+  if (!clean.length) return false;
+  const branch = branchOf(sourceNode);
+  if (!branch || branch.closed) return false;
+  if (streamingNode()) {
+    stopGeneration();
+    toast("Detén primero la generación actual.");
+    return false;
+  }
+
+  const prompt = clean.map((a) => `${a.question} → ${a.answer}`).join(" · ");
+  const answerCards = clean.map((a) =>
+    card("hecho", a.answer, {
+      phase: "entrada",
+      scope: "hilo",
+      source: "usuario",
+      sourceText: a.answer,
+    }),
+  );
+
+  const n = node({
+    id: uid("n"),
+    branchId: branch.id,
+    parentId: sourceNode.id,
+    title: "",
+    species: branch.species || sourceNode.species,
+    date: new Date().toISOString().slice(0, 10),
+    prompt,
+    esencia: "",
+    terms: [],
+    actions: [],
+    params: [],
+    sections: [],
+    cards: answerCards,
+    brief: { ...(sourceNode.brief ?? {}) },
+    model: "pendiente",
+    status: "generando",
+    milestones: ["Diagnóstico", "Acciones", "Parámetros"],
+    done: 0,
+  });
+  branch.nodes.push(n);
+  const liveNode = branch.nodes[branch.nodes.length - 1];
+  app.activeNodeId = liveNode.id;
+  app.forkFromId = "";
+  app.branchTarget = "active";
+  app.rightOpen = false;
+  syncUrl(branch.id, liveNode.id);
+  toast("Afinando respuesta con tus datos…");
+  void runLlmOrFallback(liveNode, prompt, branch, liveNode.brief ?? {}, sourceNode);
   return true;
 }
 

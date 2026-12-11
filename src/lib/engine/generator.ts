@@ -1,4 +1,4 @@
-import type { Branch, Brief, Candidate, Card, Term } from "../types";
+import type { Branch, Brief, Candidate, Card, Confidence, FollowUpQuestion, Term } from "../types";
 import { card, POR_QUE, VIGILAR } from "../data/factory";
 import {
   detectSpecies,
@@ -8,7 +8,11 @@ import {
 } from "./context";
 
 export interface Generated {
+  task?: "diagnosticar" | "elegir" | "cuidar";
+  title?: string;
   species: string;
+  speciesConfidence?: Confidence;
+  visualObservations?: string[];
   esencia: string;
   terms: Term[];
   actions: string[];
@@ -17,6 +21,7 @@ export interface Generated {
   cards: Card[];
   milestones: string[];
   candidates?: Candidate[];
+  followUpQuestions?: FollowUpQuestion[];
 }
 
 
@@ -31,6 +36,40 @@ export function buildContent(
     milestones: ["Diagnóstico", "Acciones", "Parámetros"],
   };
 
+  if (brief.gifted === "si" || /me regalaron/.test(t)) {
+    return {
+      ...base,
+      title: "Ubicar planta regalada en casa",
+      esencia:
+        "Como ya tienes la planta, saltamos la búsqueda y la ubicamos bien desde el primer día: busca luz indirecta sin corrientes, riega solo si la tierra está seca y déjala unos días en el mismo sitio.",
+      terms: [],
+      actions: [
+        "Comprueba si necesita maceta con agujeros o tierra nueva antes de ubicarla",
+        "Colócala en un sitio con luz indirecta, lejos de aire acondicionado o calefacción",
+        "Mete el dedo en la tierra y riégala hoy solo si está seca",
+        "Déjala en ese mismo lugar unos días sin moverla para que se acostumbre",
+      ],
+      params: [
+        { label: "Luz", value: "Indirecta" },
+        { label: "Primer riego", value: "Solo si tierra seca" },
+        { label: "Adaptación", value: "7–10 días sin mover" },
+      ],
+      sections: [
+        POR_QUE(
+          "Cambiar de sitio varias veces en la primera semana estresa a la planta y hace que tire hojas.",
+        ),
+        VIGILAR(
+          "Si hay mascotas o niños en casa, confirma primero el nombre de la planta para saber si es segura.",
+        ),
+      ],
+      cards: [
+        card("hecho", "La planta fue un regalo", { scope: "hilo", source: "usuario" }),
+        card("supuesto", "La maceta actual tiene agujeros de drenaje", { confidence: "media" }),
+      ],
+      milestones: ["Revisar lugar", "Ubicar", "Acostumbrar"],
+    };
+  }
+
   if (isSelection(t, brief)) {
     const set = selectionSet(t, brief);
     const cons = selectionConstraints(t, brief);
@@ -40,9 +79,16 @@ export function buildContent(
       species: "Selección",
       esencia: set.blurb,
       terms: [],
-      actions: [],
+      actions: [
+        "En la tienda, comprueba que las hojas estén firmes, sin manchas ni bichos debajo",
+        "Revisa que la tierra no huela mal ni esté encharcada",
+        "Al llegar a casa, riégala solo si la tierra está seca y déjala unos días en el mismo lugar",
+      ],
       params: [],
-      sections: [{ title: "Cómo elegí estas tres", body: set.why }],
+      sections: [
+        { title: "Cómo elegí estas tres", body: set.why },
+        VIGILAR("Si ninguna opción coincide con tu luz o tu rutina, revisa otro espacio de la casa antes de comprar."),
+      ],
       cards: [
         ...cons
           .slice(0, 3)
@@ -59,7 +105,7 @@ export function buildContent(
           },
         ),
       ],
-      milestones: ["Candidatas", "Encaje", "Comparación"],
+      milestones: ["Candidatas", "Revisión en tienda", "Ubicación"],
       candidates: set.candidates,
     };
   }
@@ -245,6 +291,87 @@ export function buildContent(
       ],
       milestones: ["Rasgos", "Descarte", "Candidatas"],
       candidates,
+    };
+  }
+
+  if (brief.urgency === "normal" || /una (sola )?hoja vieja|hoja vieja de abajo/.test(t)) {
+    return {
+      ...base,
+      task: "diagnosticar",
+      title: "Hoja vieja normal: sin cambios",
+      esencia:
+        "Si solo se amarilleó una hoja vieja de abajo y el resto de la planta está firme, es un recambio natural: no hace falta cambiar el riego ni abonar.",
+      terms: [],
+      actions: [
+        "No hagas cambios en el riego ni muevas la planta",
+        "Retira la hoja cuando se seque del todo",
+        "Sigue con tu revisión semanal habitual",
+      ],
+      params: [],
+      sections: [
+        POR_QUE("Las plantas renuevan sus hojas más antiguas desde la base para dar paso a brotes nuevos."),
+        VIGILAR("Si empiezan a amarillear varias hojas a la vez o notas mal olor en la tierra, vuelve a revisar."),
+      ],
+      cards: [
+        card("hecho", "Solo se amarilleó una hoja vieja de abajo", { source: "usuario" }),
+      ],
+      milestones: ["Evaluación", "Confirmación", "Seguimiento"],
+    };
+  }
+
+  if (brief.urgency === "grave" || brief.soil === "mal_olor" || /tallo blando|mal olor|huele mal|muchos bichos/.test(t)) {
+    return {
+      ...base,
+      task: "diagnosticar",
+      title: "Caso urgente: actuar de inmediato",
+      esencia:
+        "Hay una señal urgente (tallo blando, mal olor o muchos bichos): no esperes una semana; revisa la raíz o aísla la planta hoy mismo.",
+      terms: [],
+      actions: [
+        "Aísla la planta si ves bichos para no contagiar a otras",
+        "Saca la planta de la maceta si huele mal o el tallo está blando y retira raíces podridas",
+        "Deja secar el sustrato o cambia a tierra suelta con drenaje",
+        "Toma una foto hoy para comparar cómo evoluciona en 1–2 semanas",
+      ],
+      params: [],
+      sections: [
+        POR_QUE("El mal olor y el tallo blando indican pudrición activa; esperar empeora el daño rápidamente."),
+        VIGILAR("Si el tallo está blando hasta arriba, corta una parte sana para intentar salvar un esqueje."),
+      ],
+      cards: [
+        card("hecho", "Se detectó una señal grave (tallo blando, mal olor o muchos bichos)", { source: "usuario" }),
+      ],
+      milestones: ["Evaluación urgente", "Acción inmediata", "Seguimiento"],
+    };
+  }
+
+  if (brief.goal === "cuidar" || /rutina|d[íi]a a d[íi]a|c[óo]mo la cuido|estaci[óo]n|viaj/.test(t)) {
+    return {
+      ...base,
+      task: "cuidar",
+      title: "Rutina simple de cuidado semanal",
+      esencia:
+        "Para cuidarla sin complicarte, elige un día fijo a la semana para meter el dedo en la tierra, riega solo si está seca y vacía siempre el plato.",
+      terms: [],
+      actions: [
+        "Elige un día fijo de la semana para revisarla (sin regar automáticamente)",
+        "Mete el dedo en la tierra: riega solo si está seca hasta que salga agua por abajo",
+        "Vacía el agua que sobre en el plato para evitar raíces encharcadas",
+        "Si necesitas ajustar algo por el clima, haz un solo cambio y espera 1–2 semanas (puedes volver atrás si empeora)",
+      ],
+      params: [
+        { label: "Revisión", value: "1 día fijo / semana" },
+        { label: "Riego", value: "Solo si tierra seca" },
+        { label: "Ajustes", value: "Uno cada 1–2 semanas" },
+      ],
+      sections: [
+        POR_QUE("Tocar la tierra evita tanto el exceso como la falta de agua, incluso cuando cambia la estación."),
+        VIGILAR("Si sales de viaje, deja a alguien instrucciones simples; si aparecen varias hojas amarillas, bichos o mal olor, pasa a resolver el problema."),
+      ],
+      cards: [
+        card("supuesto", "La planta ya está ubicada en su lugar habitual", { confidence: "alta" }),
+      ],
+      milestones: ["Cuidados básicos", "Rutina semanal", "Seguimiento"],
     };
   }
 

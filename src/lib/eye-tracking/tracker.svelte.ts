@@ -1,5 +1,15 @@
-import type { WebGazerInstance } from 'webgazer';
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import { toast } from '#lib/store.svelte';
+import {
+  OneEuroFilter2D,
+  extractGazeFeatures,
+  fitGazeModel,
+  medianFeatureVector,
+  predictGaze,
+  type CalibrationSample,
+  type ExtractedGazeFeatures,
+  type GazeModel
+} from './mediapipe-gaze';
 import {
   REGISTERED_AOIS,
   formatGazeFilename,
@@ -15,11 +25,26 @@ import {
 const SAMPLE_INTERVAL_MS = 60;
 const FIXATION_RADIUS_PX = 95;
 const MIN_FIXATION_MS = 150;
-const SMOOTHING_ALPHA = 0.32;
 const FOVEA_OFFSET_PX = 36;
 const MAX_SAMPLES = 30_000;
-const VALIDATION_DURATION_MS = 2800;
-const VALIDATION_SETTLE_MS = 600;
+const VALIDATION_TARGETS = [
+  { nx: 0.2, ny: 0.2 },
+  { nx: 0.8, ny: 0.2 },
+  { nx: 0.8, ny: 0.8 },
+  { nx: 0.2, ny: 0.8 },
+  { nx: 0.5, ny: 0.5 }
+];
+export const VALIDATION_TARGET_COUNT = VALIDATION_TARGETS.length;
+const VALIDATION_SETTLE_MS = 450;
+const VALIDATION_PER_TARGET_MS = 1200;
+const BURST_FRAMES = 5;
+const LOST_TRACKING_RECENTER_MS = 650;
+const CURSOR_ACTIVE_MS = 2200;
+const CURSOR_WEIGHT_ACTIVE = 0.24;
+const CURSOR_WEIGHT_IDLE = 0.08;
+const MAX_CURSOR_PULL_PX = 240;
+const CLICK_RECAL_COOLDOWN_MS = 1200;
+const MAX_CALIBRATION_SAMPLES = 90;
 
 export type TrackingStatus =
   | 'idle'
@@ -32,6 +57,8 @@ export type TrackingStatus =
 export interface ValidationResult {
   accuracyPct: number;
   meanErrorPx: number;
+  worstErrorPx: number;
+  errorPctDiagonal: number;
   sampleCount: number;
 }
 
@@ -40,9 +67,13 @@ export const gaze = $state({
   panelOpen: false,
   heatmapVisible: false,
   dotVisible: true,
+  cursorAssist: true,
   calibrated: false,
+  faceDetected: false,
   validationProgress: 0,
   validationResult: null as ValidationResult | null,
+  validationTarget: null as { nx: number; ny: number } | null,
+  validationTargetIndex: 0,
   startedAt: null as number | null,
   endedAt: null as number | null,
   elapsedSec: 0,
@@ -56,14 +87,33 @@ export const gaze = $state({
   error: ''
 });
 
-let wg: WebGazerInstance | null = null;
+let landmarker: FaceLandmarker | null = null;
+let mediaStream: MediaStream | null = null;
+let videoEl: HTMLVideoElement | null = null;
+let previewCanvasEl: HTMLCanvasElement | null = null;
+let rafId: number | null = null;
+let lastVideoTime = -1;
+
+let latestExtracted: ExtractedGazeFeatures | null = null;
+let recentBurstFrames: number[][] = [];
+let calibrationSamples: CalibrationSample[] = [];
+let gazeModel: GazeModel | null = null;
+
+const gazeFilter = new OneEuroFilter2D(0.85, 0.007, 1.0);
 let lastSampleAt = 0;
-let smoothX: number | null = null;
-let smoothY: number | null = null;
+let lastValidEyeAt = 0;
+let wasPausedByBlinkOrLoss = false;
+let mousePos: { x: number; y: number; at: number } | null = null;
+let lastPassiveClickAt = 0;
+let pointerListenersAttached = false;
 let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 let validationTimer: ReturnType<typeof setInterval> | null = null;
 let validationStartAt = 0;
+let validationTargetStartedAt = 0;
+let validationTargetIndex = 0;
 let validationErrors: number[] = [];
+let validationTargetErrors: number[] = [];
+let validationTargetMeans: number[] = [];
 let nextFixationId = 1;
 
 interface ActiveFixation {
@@ -77,22 +127,20 @@ interface ActiveFixation {
 
 let activeFixation: ActiveFixation | null = null;
 
-function clamp(val: number, min: number, max: number): number {
-  return Math.min(Math.max(val, min), max);
+export function bindGazeVideoElements(
+  video: HTMLVideoElement | null,
+  overlayCanvas: HTMLCanvasElement | null
+) {
+  videoEl = video;
+  previewCanvasEl = overlayCanvas;
+  if (videoEl && mediaStream && videoEl.srcObject !== mediaStream) {
+    videoEl.srcObject = mediaStream;
+    void videoEl.play().catch(() => undefined);
+  }
 }
 
-function setFacePreviewVisible(visible: boolean) {
-  if (typeof document !== 'undefined') {
-    document.body.classList.toggle('gaze-show-video', visible);
-  }
-  if (wg) {
-    try {
-      // Mantener showVideoPreview(true) para que Chrome no congele el <video> con display:none
-      wg.showVideoPreview(true).showFaceOverlay(visible).showFaceFeedbackBox(visible);
-    } catch {
-      // Ignorar si los nodos internos aún no existen
-    }
-  }
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(Math.max(val, min), max);
 }
 
 function pointToAoi(x: number, y: number): AoiId {
@@ -114,12 +162,11 @@ function pointToAoi(x: number, y: number): AoiId {
   return 'fuera';
 }
 
-/** Resuelve el AOI usando un radio foveal (±36 px) para tolerar el jitter de webcam */
 function resolveAoi(x: number, y: number): AoiId {
   if (typeof window === 'undefined') return 'fuera';
   const w = Math.max(window.innerWidth - 1, 1);
   const h = Math.max(window.innerHeight - 1, 1);
-  const probes: Array<{ px: number; py: number; weight: number }> = [
+  const probes = [
     { px: x, py: y, weight: 2 },
     { px: clamp(x - FOVEA_OFFSET_PX, 0, w), py: y, weight: 1 },
     { px: clamp(x + FOVEA_OFFSET_PX, 0, w), py: y, weight: 1 },
@@ -218,20 +265,107 @@ function updateFixation(t: number, x: number, y: number, aoi: AoiId) {
   }
 }
 
-function onGazeData(data: { x: number; y: number } | null) {
-  if (!data || !Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
+function drawPreviewOverlay(extracted: ExtractedGazeFeatures | null) {
+  if (!previewCanvasEl || !videoEl || gaze.status !== 'calibrating') return;
+  const cw = videoEl.videoWidth || 320;
+  const ch = videoEl.videoHeight || 240;
+  if (previewCanvasEl.width !== cw) previewCanvasEl.width = cw;
+  if (previewCanvasEl.height !== ch) previewCanvasEl.height = ch;
+
+  const ctx = previewCanvasEl.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (!extracted) return;
+
+  const { faceBox, leftIris, rightIris } = extracted;
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(
+    faceBox.minX * cw,
+    faceBox.minY * ch,
+    (faceBox.maxX - faceBox.minX) * cw,
+    (faceBox.maxY - faceBox.minY) * ch
+  );
+
+  ctx.fillStyle = '#38bdf8';
+  for (const iris of [leftIris, rightIris]) {
+    ctx.beginPath();
+    ctx.arc(iris.x * cw, iris.y * ch, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function onWindowPointerMove(e: PointerEvent) {
+  mousePos = { x: e.clientX, y: e.clientY, at: Date.now() };
+}
+
+function onWindowClick(e: MouseEvent) {
+  if (gaze.status !== 'tracking' || !gaze.cursorAssist) return;
+  if (!latestExtracted || latestExtracted.isBlinking) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('.gaze-pill, .gaze-cal-overlay, .gaze-modal')) return;
+
+  const now = Date.now();
+  if (now - lastPassiveClickAt < CLICK_RECAL_COOLDOWN_MS) return;
+  lastPassiveClickAt = now;
 
   const w = Math.max(window.innerWidth, 1);
   const h = Math.max(window.innerHeight, 1);
-  const rawX = clamp(data.x, 0, w - 1);
-  const rawY = clamp(data.y, 0, h - 1);
+  const burst = recentBurstFrames.length > 0 ? recentBurstFrames : [latestExtracted.features];
+  calibrationSamples.push({
+    features: medianFeatureVector(burst),
+    nx: clamp(e.clientX / w, 0, 1),
+    ny: clamp(e.clientY / h, 0, 1)
+  });
+  if (calibrationSamples.length > MAX_CALIBRATION_SAMPLES) {
+    calibrationSamples.shift();
+  }
+  const updated = fitGazeModel(calibrationSamples);
+  if (updated) gazeModel = updated;
+}
+
+function attachPointerAssist() {
+  if (typeof window === 'undefined' || pointerListenersAttached) return;
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+  window.addEventListener('click', onWindowClick, true);
+  pointerListenersAttached = true;
+}
+
+function detachPointerAssist() {
+  if (typeof window === 'undefined' || !pointerListenersAttached) return;
+  window.removeEventListener('pointermove', onWindowPointerMove);
+  window.removeEventListener('click', onWindowClick, true);
+  pointerListenersAttached = false;
+}
+
+function applyCursorStabilization(rawX: number, rawY: number): { x: number; y: number } {
+  if (!gaze.cursorAssist || !mousePos) return { x: rawX, y: rawY };
+  const age = Date.now() - mousePos.at;
+  const weight = age <= CURSOR_ACTIVE_MS ? CURSOR_WEIGHT_ACTIVE : CURSOR_WEIGHT_IDLE;
+  const dx = mousePos.x - rawX;
+  const dy = mousePos.y - rawY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return { x: rawX, y: rawY };
+
+  const pull = Math.min(dist * weight, MAX_CURSOR_PULL_PX * weight);
+  return {
+    x: rawX + (dx / dist) * pull,
+    y: rawY + (dy / dist) * pull
+  };
+}
+
+function handlePredictedPoint(rawX: number, rawY: number) {
+  const w = Math.max(window.innerWidth, 1);
+  const h = Math.max(window.innerHeight, 1);
 
   if (gaze.status === 'validating' && !gaze.validationResult) {
-    const elapsed = Date.now() - validationStartAt;
-    if (elapsed >= VALIDATION_SETTLE_MS && elapsed <= VALIDATION_DURATION_MS) {
-      const targetX = w / 2;
-      const targetY = h / 2;
-      validationErrors.push(Math.hypot(rawX - targetX, rawY - targetY));
+    const target = VALIDATION_TARGETS[validationTargetIndex];
+    const elapsed = Date.now() - validationTargetStartedAt;
+    if (target && elapsed >= VALIDATION_SETTLE_MS && elapsed <= VALIDATION_PER_TARGET_MS) {
+      const err = Math.hypot(rawX - target.nx * w, rawY - target.ny * h);
+      validationErrors.push(err);
+      validationTargetErrors.push(err);
     }
     return;
   }
@@ -242,11 +376,10 @@ function onGazeData(data: { x: number; y: number } | null) {
   if (now - lastSampleAt < SAMPLE_INTERVAL_MS) return;
   lastSampleAt = now;
 
-  smoothX = smoothX === null ? rawX : smoothX + SMOOTHING_ALPHA * (rawX - smoothX);
-  smoothY = smoothY === null ? rawY : smoothY + SMOOTHING_ALPHA * (rawY - smoothY);
-
-  const x = Math.round(smoothX);
-  const y = Math.round(smoothY);
+  const stabilized = applyCursorStabilization(rawX, rawY);
+  const filtered = gazeFilter.filter(stabilized.x, stabilized.y, performance.now());
+  const x = Math.round(clamp(filtered.x, 0, w - 1));
+  const y = Math.round(clamp(filtered.y, 0, h - 1));
   const aoi = resolveAoi(x, y);
   const t = now - gaze.startedAt;
 
@@ -264,6 +397,78 @@ function onGazeData(data: { x: number; y: number } | null) {
   }
 
   updateFixation(t, x, y, aoi);
+}
+
+function detectionLoop() {
+  if (
+    gaze.status !== 'calibrating' &&
+    gaze.status !== 'validating' &&
+    gaze.status !== 'tracking'
+  ) {
+    rafId = null;
+    return;
+  }
+
+  if (landmarker && videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+    const currentTime = videoEl.currentTime;
+    if (currentTime !== lastVideoTime) {
+      lastVideoTime = currentTime;
+      try {
+        const result = landmarker.detectForVideo(videoEl, performance.now());
+        const extracted = extractGazeFeatures(result);
+        latestExtracted = extracted;
+        gaze.faceDetected = Boolean(extracted);
+
+        drawPreviewOverlay(extracted);
+
+        if (extracted && !extracted.isBlinking) {
+          lastValidEyeAt = Date.now();
+          if (wasPausedByBlinkOrLoss) {
+            gazeFilter.reset();
+            wasPausedByBlinkOrLoss = false;
+          }
+
+          // Ráfaga rodante: mediana de los últimos frames para calibrar y reajustar con clics
+          recentBurstFrames.push(extracted.features);
+          if (recentBurstFrames.length > BURST_FRAMES) {
+            recentBurstFrames.shift();
+          }
+
+          if (gazeModel && (gaze.status === 'tracking' || gaze.status === 'validating')) {
+            const pred = predictGaze(gazeModel, extracted.features);
+            handlePredictedPoint(pred.nx * window.innerWidth, pred.ny * window.innerHeight);
+          }
+        } else if (gaze.status === 'tracking') {
+          wasPausedByBlinkOrLoss = true;
+          // Si se pierde el rostro o hay un parpadeo prolongado, recentrar el halo sin grabar ruido
+          if (lastValidEyeAt > 0 && Date.now() - lastValidEyeAt >= LOST_TRACKING_RECENTER_MS) {
+            commitActiveFixation();
+            gazeFilter.reset();
+            const cx = Math.round(window.innerWidth / 2);
+            const cy = Math.round(window.innerHeight / 2);
+            gaze.currentPoint = { x: cx, y: cy, aoi: resolveAoi(cx, cy) };
+          }
+        }
+      } catch {
+        // Ignorar errores transitorios de frame
+      }
+    }
+  }
+
+  rafId = requestAnimationFrame(detectionLoop);
+}
+
+function startDetectionLoop() {
+  stopDetectionLoop();
+  lastVideoTime = -1;
+  rafId = requestAnimationFrame(detectionLoop);
+}
+
+function stopDetectionLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
 }
 
 function startElapsedTicker() {
@@ -295,46 +500,69 @@ function resetSessionBuffers() {
   gaze.currentPoint = null;
   gaze.elapsedSec = 0;
   gaze.lastSavedPath = '';
-  smoothX = null;
-  smoothY = null;
+  gazeFilter.reset();
   lastSampleAt = 0;
+  lastValidEyeAt = Date.now();
+  wasPausedByBlinkOrLoss = false;
   activeFixation = null;
   nextFixationId = 1;
 }
 
-async function loadWebGazer(): Promise<WebGazerInstance> {
-  if (wg) return wg;
-  const win = window as unknown as { webgazer?: WebGazerInstance };
-  if (win.webgazer) {
-    wg = win.webgazer;
-    return wg;
-  }
+export function resetCalibrationBurst() {
+  recentBurstFrames = [];
+}
 
-  await new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-webgazer]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener(
-        'error',
-        () => reject(new Error('No se pudo cargar /vendor/webgazer.js')),
-        { once: true }
-      );
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = '/vendor/webgazer.js';
-    script.async = true;
-    script.dataset.webgazer = '1';
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('No se pudo cargar /vendor/webgazer.js'));
-    document.head.appendChild(script);
+async function ensureFaceLandmarker(): Promise<FaceLandmarker> {
+  if (landmarker) return landmarker;
+  const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision');
+  const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+  landmarker = await FaceLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: '/mediapipe/face_landmarker.task',
+      delegate: 'GPU'
+    },
+    runningMode: 'VIDEO',
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+    outputFacialTransformationMatrixes: false
   });
+  return landmarker;
+}
 
-  if (!win.webgazer) {
-    throw new Error('No se pudo inicializar WebGazer en este navegador.');
+async function startCameraStream(): Promise<MediaStream> {
+  if (mediaStream && mediaStream.active) return mediaStream;
+  mediaStream = await navigator.mediaDevices.getUserMedia({
+    video: {
+      facingMode: 'user',
+      width: { ideal: 640 },
+      height: { ideal: 480 }
+    },
+    audio: false
+  });
+  if (videoEl) {
+    videoEl.srcObject = mediaStream;
+    await videoEl.play();
   }
-  wg = win.webgazer;
-  return wg;
+  return mediaStream;
+}
+
+function stopCameraSilently() {
+  stopElapsedTicker();
+  stopValidationTimer();
+  stopDetectionLoop();
+  detachPointerAssist();
+  gaze.faceDetected = false;
+  latestExtracted = null;
+
+  if (mediaStream) {
+    for (const track of mediaStream.getTracks()) {
+      track.stop();
+    }
+    mediaStream = null;
+  }
+  if (videoEl) {
+    videoEl.srcObject = null;
+  }
 }
 
 export async function startEyeTracking(forceCalibration = false) {
@@ -360,135 +588,166 @@ export async function startEyeTracking(forceCalibration = false) {
       throw new Error('Tu navegador no soporta acceso a cámara (getUserMedia).');
     }
 
-    const instance = await loadWebGazer();
-    if (instance.params) {
-      instance.params.faceMeshSolutionPath = '/vendor/mediapipe/face_mesh';
-    }
-    if (forceCalibration) {
-      instance.clearData?.();
-    }
+    await Promise.all([ensureFaceLandmarker(), startCameraStream()]);
 
-    const needsCal = forceCalibration || !gaze.calibrated;
-
-    instance
-      .setRegression('ridge')
-      .saveDataAcrossSessions(false)
-      .showVideoPreview(true)
-      .showFaceOverlay(needsCal)
-      .showFaceFeedbackBox(needsCal)
-      .showPredictionPoints(false)
-      .setGazeListener((data) => onGazeData(data));
-
-    instance.applyKalmanFilter?.(true);
-
-    await instance.begin();
-    // Evita que WebGazer use los clics y movimientos del mouse como entrenamiento continuo
-    instance.removeMouseEventListeners?.();
-
+    const needsCal = forceCalibration || !gaze.calibrated || !gazeModel;
     if (needsCal) {
-      setFacePreviewVisible(true);
+      calibrationSamples = [];
+      gazeModel = null;
+      gaze.validationTarget = null;
+      gaze.validationTargetIndex = 0;
       gaze.status = 'calibrating';
+      startDetectionLoop();
     } else {
-      setFacePreviewVisible(false);
       beginRecordingPhase();
     }
   } catch (err) {
-    setFacePreviewVisible(false);
+    stopCameraSilently();
     gaze.status = 'error';
     gaze.error =
       err instanceof Error
         ? err.message
-        : 'No se pudo iniciar la cámara. Revisa los permisos del navegador.';
+        : 'No se pudo iniciar MediaPipe o la cámara. Revisa permisos.';
     gaze.panelOpen = true;
   }
 }
 
-export function recordCalibrationClick(x: number, y: number) {
-  if (!wg) return;
-  try {
-    wg.recordScreenPosition(x, y, 'click');
-  } catch {
-    // Ignorar fallos puntuales de muestra en calibración
+export function recordCalibrationClick(x: number, y: number, pointIndex?: number): boolean {
+  if (!latestExtracted) {
+    toast('Rostro no detectado. Centra tu cara en la cámara.');
+    return false;
   }
+  if (latestExtracted.isBlinking) {
+    toast('Parpadeo detectado. Mira el punto y haz clic otra vez.');
+    return false;
+  }
+  const w = Math.max(window.innerWidth, 1);
+  const h = Math.max(window.innerHeight, 1);
+  const burst =
+    recentBurstFrames.length > 0 ? recentBurstFrames : [latestExtracted.features];
+  calibrationSamples.push({
+    features: medianFeatureVector(burst),
+    nx: clamp(x / w, 0, 1),
+    ny: clamp(y / h, 0, 1),
+    point: pointIndex
+  });
+  return true;
+}
+
+function finishValidation() {
+  stopValidationTimer();
+
+  const w = Math.max(window.innerWidth, 1);
+  const h = Math.max(window.innerHeight, 1);
+  const count = validationErrors.length;
+  const meanErrorPx =
+    validationTargetMeans.length > 0
+      ? Math.round(validationTargetMeans.reduce((a, b) => a + b, 0) / validationTargetMeans.length)
+      : 0;
+  const worstErrorPx =
+    validationTargetMeans.length > 0 ? Math.round(Math.max(...validationTargetMeans)) : 0;
+  const refRadius = Math.max(Math.min(w, h) * 0.5, 1);
+  const accuracyPct =
+    count > 0 ? Math.round(clamp(100 * (1 - meanErrorPx / refRadius), 0, 100)) : 0;
+  const errorPctDiagonal = Number(((meanErrorPx / Math.hypot(w, h)) * 100).toFixed(1));
+
+  gaze.validationTarget = null;
+  gaze.validationProgress = 100;
+  gaze.validationResult = {
+    accuracyPct,
+    meanErrorPx,
+    worstErrorPx,
+    errorPctDiagonal,
+    sampleCount: count
+  };
+}
+
+function advanceValidationTarget() {
+  if (validationTargetErrors.length > 0) {
+    validationTargetMeans.push(
+      validationTargetErrors.reduce((a, b) => a + b, 0) / validationTargetErrors.length
+    );
+  }
+  validationTargetErrors = [];
+
+  if (validationTargetIndex + 1 < VALIDATION_TARGETS.length) {
+    validationTargetIndex += 1;
+    validationTargetStartedAt = Date.now();
+    gaze.validationTargetIndex = validationTargetIndex;
+    gaze.validationTarget = { ...VALIDATION_TARGETS[validationTargetIndex] };
+    return;
+  }
+  finishValidation();
 }
 
 export function startValidationPhase() {
+  const fitted = fitGazeModel(calibrationSamples);
+  if (!fitted) {
+    toast('Faltan muestras de calibración. Repite mirando cada punto.');
+    restartCalibration();
+    return;
+  }
+  gazeModel = fitted;
+
   stopValidationTimer();
-  setFacePreviewVisible(false);
   gaze.status = 'validating';
   gaze.validationProgress = 0;
   gaze.validationResult = null;
   validationStartAt = Date.now();
+  validationTargetStartedAt = validationStartAt;
+  validationTargetIndex = 0;
   validationErrors = [];
+  validationTargetErrors = [];
+  validationTargetMeans = [];
+  gaze.validationTargetIndex = 0;
+  gaze.validationTarget = { ...VALIDATION_TARGETS[0] };
 
+  const total = VALIDATION_PER_TARGET_MS * VALIDATION_TARGETS.length;
   validationTimer = setInterval(() => {
     const elapsed = Date.now() - validationStartAt;
-    gaze.validationProgress = Math.min(100, Math.round((elapsed / VALIDATION_DURATION_MS) * 100));
+    gaze.validationProgress = Math.min(100, Math.round((elapsed / total) * 100));
 
-    if (elapsed >= VALIDATION_DURATION_MS) {
-      stopValidationTimer();
-      const count = validationErrors.length;
-      const meanErrorPx =
-        count > 0 ? Math.round(validationErrors.reduce((a, b) => a + b, 0) / count) : 0;
-      const refRadius = Math.max(Math.min(window.innerWidth, window.innerHeight) * 0.5, 1);
-      const accuracyPct =
-        count > 0 ? Math.round(clamp(100 * (1 - meanErrorPx / refRadius), 0, 100)) : 0;
-      gaze.validationResult = {
-        accuracyPct,
-        meanErrorPx,
-        sampleCount: count
-      };
+    if (Date.now() - validationTargetStartedAt >= VALIDATION_PER_TARGET_MS) {
+      advanceValidationTarget();
     }
   }, 80);
 }
 
 export function restartCalibration() {
   stopValidationTimer();
-  if (wg) {
-    try {
-      wg.clearData?.();
-    } catch {
-      // Ignorar
-    }
-  }
+  calibrationSamples = [];
+  recentBurstFrames = [];
+  gazeModel = null;
   gaze.validationResult = null;
   gaze.validationProgress = 0;
-  setFacePreviewVisible(true);
+  gaze.validationTarget = null;
+  gaze.validationTargetIndex = 0;
   gaze.status = 'calibrating';
+  startDetectionLoop();
 }
 
 export function beginRecordingPhase() {
+  if (!gazeModel && calibrationSamples.length >= 6) {
+    gazeModel = fitGazeModel(calibrationSamples);
+  }
   stopValidationTimer();
-  setFacePreviewVisible(false);
+  gaze.validationTarget = null;
   resetSessionBuffers();
-  gaze.calibrated = true;
+  gaze.calibrated = Boolean(gazeModel);
   gaze.startedAt = Date.now();
   gaze.endedAt = null;
   gaze.status = 'tracking';
+  attachPointerAssist();
+  startDetectionLoop();
   startElapsedTicker();
-  toast('Seguimiento ocular activo');
+  toast('Seguimiento ocular activo (MediaPipe)');
 }
 
 export function cancelCalibration() {
-  stopValidationTimer();
-  setFacePreviewVisible(false);
   stopCameraSilently();
   gaze.status = 'idle';
+  gaze.validationTarget = null;
   gaze.panelOpen = true;
-}
-
-function stopCameraSilently() {
-  stopElapsedTicker();
-  stopValidationTimer();
-  setFacePreviewVisible(false);
-  if (wg) {
-    try {
-      wg.clearGazeListener();
-      wg.end();
-    } catch {
-      // WebGazer puede lanzar si el video aún no estaba listo
-    }
-  }
 }
 
 function classifyAttention(pct: number, dwellMs: number): AttentionLevel {
@@ -552,8 +811,7 @@ export function buildGazeReport(filename?: string): GazeSessionReport {
 
   let totalDwellMs = 0;
   for (const entry of byAoi.values()) totalDwellMs += entry.dwellMs;
-  const fallbackBySamples = totalDwellMs === 0 && gaze.samples.length > 0;
-  if (fallbackBySamples) {
+  if (totalDwellMs === 0 && gaze.samples.length > 0) {
     for (const entry of byAoi.values()) {
       entry.dwellMs = entry.sampleCount * SAMPLE_INTERVAL_MS;
       totalDwellMs += entry.dwellMs;
@@ -587,7 +845,7 @@ export function buildGazeReport(filename?: string): GazeSessionReport {
     .map((a) => a.id);
 
   return {
-    version: '1.0',
+    version: '1.1',
     filename: finalName,
     startedAt: new Date(startMs).toISOString(),
     endedAt: new Date(endMs).toISOString(),
@@ -598,8 +856,11 @@ export function buildGazeReport(filename?: string): GazeSessionReport {
     },
     route: typeof location !== 'undefined' ? location.pathname + location.search : '/',
     calibrated: gaze.calibrated,
+    cursorAssistEnabled: gaze.cursorAssist,
     calibrationAccuracyPct: gaze.validationResult?.accuracyPct ?? null,
     calibrationErrorPx: gaze.validationResult?.meanErrorPx ?? null,
+    calibrationErrorPctDiagonal: gaze.validationResult?.errorPctDiagonal ?? null,
+    calibrationWorstErrorPx: gaze.validationResult?.worstErrorPx ?? null,
     summary: {
       totalSamples: gaze.samples.length,
       totalFixations: gaze.fixations.length,

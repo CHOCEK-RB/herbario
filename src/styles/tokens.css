@@ -1,68 +1,74 @@
 /* ============================================================
-   Herbario · cuaderno de campo
-   Paleta: papel otoñal, arce, olivo, ocre y ciruela.
+   Herbario · cuaderno de campo (otoño con contraste claro)
+   Base café/papel cálido + arce, verde bosque, ocre y petróleo.
    ============================================================ */
 
 :root {
-  /* papel */
-  --paper: #f5e8d3;
-  --paper-deep: #ecd8bc;
-  --panel: #fdf6e8;
-  --panel-2: #f3e3cc;
+  /* papel cálido otoñal con separación clara */
+  --paper: #efe0c9;
+  --paper-deep: #e4d0b3;
+  --panel: #fffaf0;
+  --panel-2: #f4e7d4;
+  --panel-bright: #fffdf7;
+  --panel-warm: #fff8eb;
 
-  /* tinta */
+  /* tinta café oscuro */
   --ink: #2b1d14;
-  --ink-soft: #4c382a;
-  --muted: #7b6351;
+  --ink-soft: #4a3628;
+  --muted: #6f5746;
+  --muted-soft: #7a6250;
 
-  /* líneas */
-  --line: #e3cfb2;
-  --line-strong: #cbae8b;
+  /* líneas más nítidas */
+  --line: #dcc5a6;
+  --line-strong: #c0a07a;
 
-  /* acentos de otoño */
-  --moss: #a9472a;
-  --moss-dark: #7f2f1b;
-  --moss-mid: #b04a2a;
-  --moss-soft: #f8dfd0;
-  --fern: #7d8b4a;
+  /* primario otoñal: arce / terracota */
+  --moss: #a84224;
+  --moss-dark: #7d2d17;
+  --moss-mid: #b84b2a;
+  --moss-soft: #f9e0d3;
+  --fern: #5a7a3e;
 
-  --olive: #5e6b34;
-  --olive-dark: #465024;
-  --olive-soft: #e9e9cf;
+  /* verde bosque (confirmaciones y checks) */
+  --olive: #4a6b35;
+  --olive-dark: #324a23;
+  --olive-soft: #e6eedd;
+  --sage-soft: #e4ede0;
 
-  --terracotta: #8f3b1f;
-  --terracotta-soft: #f8e0d1;
-  --ochre: #8a5a12;
-  --ochre-soft: #f8e7c7;
-  --plum: #7b3a4c;
-  --plum-soft: #f2dee3;
-  --teal: #7b3a4c;
-  --teal-soft: #f2dee3;
+  /* avisos y supuestos: ocre miel */
+  --terracotta: #9c4a1a;
+  --terracotta-soft: #fbe8c8;
+  --sienna: #a8501c;
+  --sienna-dark: #6e310c;
+  --ochre: #9a5b0c;
+  --ochre-dark: #6b3e06;
+  --ochre-soft: #fbe8be;
+  --honey: #b87314;
+  --honey-mid: #9a5b0c;
+  --honey-soft: #e8b86d;
+
+  /* contexto del usuario: azul petróleo otoñal */
+  --teal: #285d6b;
+  --teal-soft: #e4f0f2;
+  --plum: #6d3a54;
+  --plum-dark: #4f263b;
+  --plum-soft: #f2e0e8;
+
+  /* apoyo y peligro */
   --bark: #6b4a2f;
   --bark-soft: #efe0cc;
   --blossom: #a34a5f;
-  --danger: #8f2f24;
-  --danger-soft: #f8dfd9;
-  --panel-bright: #fffaee;
-  --panel-warm: #fff8ea;
-  --muted-soft: #6f5846;
-  --honey: #b3761d;
-  --honey-mid: #96671d;
-  --honey-soft: #e0b06a;
-  --ochre-dark: #6d4b13;
-  --sienna: #a9522f;
-  --sienna-dark: #7c341a;
-  --plum-dark: #5e2b38;
-  --danger-dark: #6d2c22;
-  --sage-soft: #e2ece0;
+  --danger: #9e2a22;
+  --danger-dark: #6e1c17;
+  --danger-soft: #fae0dc;
 
   /* formas */
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 18px;
   --shadow-sm: 0 1px 2px rgba(43, 29, 20, 0.07), 0 2px 8px -4px rgba(43, 29, 20, 0.18);
-  --shadow: 0 14px 40px -24px rgba(43, 29, 20, 0.5), 0 2px 8px -4px rgba(43, 29, 20, 0.15);
-  --shadow-lg: 0 32px 80px -36px rgba(43, 29, 20, 0.6), 0 4px 14px -6px rgba(43, 29, 20, 0.2);
+  --shadow: 0 14px 40px -24px rgba(43, 29, 20, 0.45), 0 2px 8px -4px rgba(43, 29, 20, 0.15);
+  --shadow-lg: 0 32px 80px -36px rgba(43, 29, 20, 0.55), 0 4px 14px -6px rgba(43, 29, 20, 0.2);
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -97,6 +103,7 @@ svg { flex: none; }
   scrollbar-color: var(--line-strong) transparent;
 }
 *::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-button { display: none; }
 *::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 99px;
@@ -104,6 +111,9 @@ svg { flex: none; }
   background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: content-box; }
+@media (max-width: 620px) {
+  *::-webkit-scrollbar { width: 4px; height: 4px; }
+}
 
 kbd {
   font-family: var(--mono);

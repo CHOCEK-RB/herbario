@@ -5,6 +5,7 @@ import type {
   Card,
   CardType,
   Confidence,
+  FollowUpQuestion,
   KnowledgeNode,
   PetSafety,
   PlantArt,
@@ -25,8 +26,15 @@ export interface LlmParams {
   registry?: Registry;
   parent?: KnowledgeNode;
   activeCards?: Card[];
+  knownTerms?: string[];
   signal?: AbortSignal;
-  onPartial?: (partial: { esencia?: string; done?: number }) => void;
+  onPartial?: (partial: {
+    title?: string;
+    esencia?: string;
+    actions?: string[];
+    cards?: Card[];
+    done?: number;
+  }) => void;
 }
 
 const VALID_ART = new Set<PlantArt>([
@@ -45,17 +53,50 @@ const VALID_CARD_TYPES = new Set<CardType>(["hecho", "supuesto", "preferencia", 
 const VALID_CONF = new Set<Confidence>(["alta", "media", "baja"]);
 const VALID_SCOPE = new Set<Scope>(["hilo", "especie", "global"]);
 
-const SYSTEM_PROMPT = `Eres Herbario, un asistente educativo de botánica y cuidado de plantas.
+const VALID_TASKS = new Set<"diagnosticar" | "elegir" | "cuidar">([
+  "diagnosticar",
+  "elegir",
+  "cuidar",
+]);
+
+const SYSTEM_PROMPT = `Eres Herbario, un asistente claro y práctico de plantas de interior en español.
+Perfil del usuario: adulto (25-45 años) sin formación botánica, con poco tiempo y miedo a equivocarse. Usa lenguaje cotidiano y evita tecnicismos innecesarios (si usas uno, explícalo en "terms").
+
 Reglas obligatorias:
 1. IA generativa, nunca agente: explica, sintetiza, pregunta para precisar y traduce jerga. NUNCA propongas ejecutar acciones externas (comprar, agendar, enviar avisos).
-2. Transparencia epistémica: separa los datos explícitos del usuario (type: "hecho", source: "usuario") de tus inferencias o supuestos editables (type: "supuesto", source: "ia", con confidence: "alta"|"media"|"baja").
-3. Responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown) con exactamente estas claves:
+2. Transparencia epistémica: separa los datos explícitos que el usuario escribió (type: "hecho", source: "usuario") de tus inferencias o supuestos editables (type: "supuesto", source: "ia", con confidence: "alta"|"media"|"baja").
+   - NUNCA pongas conclusiones o deducciones tuyas con source: "usuario".
+   - En "cards" con type: "supuesto", incluye SOLO 0–2 premisas inciertas sobre el caso del usuario, la foto o cómo interpretaste su pregunta. NUNCA pongas datos botánicos generales ni resúmenes de la respuesta como "supuesto".
+3. Clasifica primero la consulta en una de las 3 tareas ("task") y adapta tu respuesta:
+   - "diagnosticar" (Tarea 1 — Resolver un problema de la planta):
+     * Evalúa primero si es algo NORMAL (ej. solo una hoja vieja de abajo → tranquiliza al usuario, no hace falta hacer cambios) o URGENTE (tallo blando, tierra con mal olor o muchos bichos → indica actuar de inmediato).
+     * Si el usuario no sabe qué planta es, ayúdale primero a identificarla antes de comparar síntomas.
+     * Relaciona lo observado (hojas, envés, tierra al dedo, drenaje/plato, luz, corrientes y qué pasó antes) con 2–3 posibles causas y descarta las que no coinciden.
+     * Recomienda UN SOLO cambio fácil y seguro para probar primero (deja abonar o cambiar de maceta para después salvo urgencia). Indica anotar qué cambió y cuándo (o tomar una foto) y esperar 1–2 semanas sin hacer otros cambios antes de evaluar.
+     * Deja "params" vacío [] para no competir con la acción única de "actions".
+   - "elegir" (Tarea 2 — Elegir una planta adecuada para la casa y la rutina):
+     * Revisa luz (sol directo/cortinas), espacio y ambiente (corrientes/A/C/calefacción), convivencia (si hay mascotas o niños, descarta las tóxicas primero) y cada cuántos días recuerda regar o si viaja.
+     * Excepción "me la regalaron": si ya tiene la planta regalada, salta "candidates" y pasa directo a cómo ubicarla en casa (maceta/tierra si falta, colocarla en su lugar, regar solo si la tierra está seca y dejarla unos días sin moverla para que se acostumbre).
+     * Si ninguna opción encaja con la luz o rutina, sugiere probar otro lugar de la casa o esperar antes de comprar.
+     * Cuando recomiendes 3 candidatas, incluye en "actions" qué revisar en la tienda (hojas firmes sin manchas ni bichos, tierra sin mal olor ni encharcada) y cómo ubicarla al llegar a casa. Incluye máximo 3–4 ítems breves en "params".
+   - "cuidar" (Tarea 3 — Cuidar una planta de interior en el día a día):
+     * Si no sabe qué planta es, ayuda primero a confirmar el nombre (etiqueta, foto o rasgos) y resume sus cuidados básicos.
+     * Propón una rutina simple: elegir un día fijo a la semana para revisarla, meter el dedo en la tierra para comprobar si está seca, regar solo si está seca hasta que salga agua por abajo y vaciar el plato. Menciona cómo coordinar con alguien si sale de viaje.
+     * Si necesita un ajuste (cambio de estación o estancamiento), sugiere UN SOLO ajuste, esperar 1–2 semanas y recordar que puede volver atrás si empeora.
+     * Si aparecen varias hojas amarillas, bichos o mal olor, indica claramente que conviene pasar a resolver el problema ("diagnosticar").
+     * Incluye máximo 3–4 ítems breves en "params" con la rutina clave.
+   - Si NO hay fotografía adjunta, deja "visualObservations" vacío []. Solo llénalo cuando el usuario suba una foto.
+4. Responde ÚNICAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown) con exactamente estas claves:
 {
+  "task": "diagnosticar | elegir | cuidar",
+  "title": "Título corto y descriptivo de la consulta (3-6 palabras)",
   "species": "Nombre común, 'Selección' si elige planta o 'Sin definir' si no se indica especie",
+  "speciesConfidence": "alta | media | baja (opcional, útil al identificar especie)",
+  "visualObservations": ["Solo si hay foto adjunta; vacío [] si no hay foto"],
   "esencia": "Síntesis directa en 1-2 frases",
-  "actions": ["Paso observable 1", "Paso 2", "Paso 3"],
-  "params": [{ "label": "Luz", "value": "..." }, { "label": "Riego", "value": "..." }],
-  "sections": [{ "title": "Por qué pasa", "body": "..." }, { "title": "Qué vigilar", "body": "..." }],
+  "actions": ["Paso concreto y seguro (en Tarea 1: un solo cambio seguro + esperar 1-2 semanas)"],
+  "params": [{ "label": "Luz", "value": "..." }],
+  "sections": [{ "title": "Por qué pasa / Qué revisar", "body": "..." }, { "title": "Qué vigilar / Siguiente paso", "body": "..." }],
   "cards": [{
     "type": "hecho | supuesto | preferencia | artefacto",
     "text": "afirmación breve y editable",
@@ -64,10 +105,17 @@ Reglas obligatorias:
     "scope": "hilo | especie | global",
     "source": "usuario | ia"
   }],
-  "milestones": ["Diagnóstico", "Acciones", "Parámetros"],
+  "milestones": ["Revisión", "Un cambio seguro", "Seguimiento"],
+  "followUpQuestions": [{
+    "id": "q1",
+    "question": "Pregunta breve y específica para afinar la siguiente respuesta",
+    "options": ["Opción 1", "Opción 2", "Opción 3"],
+    "why": "Qué cambia en la recomendación según la respuesta"
+  }],
   "candidates": []
 }
-Solo llena "candidates" (3 opciones) cuando el objetivo sea elegir/comprar una planta (brief.goal === "elegir" o el usuario pida recomendaciones de compra); cada candidato requiere:
+Incluye en "followUpQuestions" 2-3 preguntas específicas para este caso (con 2-4 opciones cortas) sin repetir datos que el usuario ya dio.
+Solo llena "candidates" (3 opciones) cuando "task" sea "elegir" y no sea regalada; cada candidato requiere:
 { "id": "slug", "name": "Nombre", "scientific": "Especie", "art": "upright|stems|rosette|trailing|cactus|fern|orchid|palm", "color": "#hex", "fit": "por qué encaja", "needs": "cuidado clave", "light": "...", "water": "...", "size": "...", "difficulty": 1|2|3, "pets": "segura|precaucion|toxica" }.
 Si no aplica elegir planta, omite "candidates" o déjalo vacío [].`;
 
@@ -125,6 +173,7 @@ function buildUserMessage({
   image,
   registry = "divulgativo",
   activeCards = [],
+  knownTerms = [],
 }: LlmParams): string {
   const briefData = compactBrief(brief);
   const cardsText = activeCards
@@ -134,18 +183,27 @@ function buildUserMessage({
     .join("\n");
 
   const paramsImageHint = image
-    ? "Fotografía adjunta: observa la imagen de la planta para identificar rasgos, síntomas o especie, e indica qué ves y qué sigue siendo incierto."
+    ? "Fotografía adjunta: observa la imagen de la planta para identificar rasgos, síntomas o especie, e indica qué ves y qué sigue siendo incierto en 'visualObservations'."
     : "";
 
   const parts = [
     `Consulta del usuario: ${input}`,
     `Especie / hilo actual: ${branch.species || branch.name || "Sin definir"}`,
     REGISTRY_HINT[registry],
-    Object.keys(briefData).length ? `Brief: ${JSON.stringify(briefData)}` : "Brief: sin completar",
   ];
+
+  if (Object.keys(briefData).length) {
+    parts.push(`Brief: ${JSON.stringify(briefData)}`);
+  }
 
   if (paramsImageHint) {
     parts.push(paramsImageHint);
+  }
+
+  if (knownTerms.length) {
+    parts.push(
+      `Términos ya conocidos por el usuario (evita redefinirlos salvo que sea necesario): ${knownTerms.slice(0, 20).join(", ")}`,
+    );
   }
 
   if (cardsText) {
@@ -259,6 +317,27 @@ function normalizeCandidates(v: unknown): Candidate[] | undefined {
   return out.length ? out : undefined;
 }
 
+function normalizeFollowUpQuestions(v: unknown): FollowUpQuestion[] | undefined {
+  if (!Array.isArray(v) || !v.length) return undefined;
+  const out: FollowUpQuestion[] = [];
+  for (let i = 0; i < v.length && out.length < 3; i++) {
+    const item = v[i];
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const question = asString(o.question);
+    if (!question) continue;
+    const options = asStringArray(o.options).slice(0, 4);
+    const why = asString(o.why);
+    out.push({
+      id: asString(o.id) || `q${i + 1}`,
+      question,
+      options,
+      ...(why ? { why } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
 export function parseLlmContent(
   raw: string,
   fallbackSpecies = "Planta",
@@ -274,15 +353,27 @@ export function parseLlmContent(
     title: string;
     body: string;
   }[];
-  const paramsList = normalizePairs(parsed.params, "label", "value") as {
+  const rawTask = asString(parsed.task).toLowerCase() as "diagnosticar" | "elegir" | "cuidar";
+  const task = VALID_TASKS.has(rawTask) ? rawTask : undefined;
+  const rawParams = normalizePairs(parsed.params, "label", "value") as {
     label: string;
     value: string;
   }[];
+  const paramsList = task === "diagnosticar" ? [] : rawParams.slice(0, 4);
   const milestones = asStringArray(parsed.milestones);
   const candidates = normalizeCandidates(parsed.candidates);
+  const followUpQuestions = normalizeFollowUpQuestions(parsed.followUpQuestions);
+  const title = asString(parsed.title);
+  const visualObservations = asStringArray(parsed.visualObservations);
+  const rawConf = asString(parsed.speciesConfidence).toLowerCase() as Confidence;
+  const speciesConfidence = VALID_CONF.has(rawConf) ? rawConf : undefined;
 
   return {
+    ...(task ? { task } : {}),
+    ...(title ? { title } : {}),
     species: asString(parsed.species) || fallbackSpecies,
+    ...(speciesConfidence ? { speciesConfidence } : {}),
+    ...(visualObservations.length ? { visualObservations } : {}),
     esencia,
     terms: normalizeTerms(parsed.terms),
     actions,
@@ -291,11 +382,103 @@ export function parseLlmContent(
     cards: normalizeCards(parsed.cards),
     milestones: milestones.length ? milestones : ["Diagnóstico", "Acciones", "Parámetros"],
     candidates,
+    ...(followUpQuestions ? { followUpQuestions } : {}),
   };
 }
 
-function extractPartialEsencia(raw: string): string | undefined {
-  const m = raw.match(/"esencia"\s*:\s*"((?:[^"\\]|\\.)*)/);
+function findArrayStart(raw: string, key: string): number {
+  const re = new RegExp(`"${key}"\\s*:\\s*\\[`);
+  const m = re.exec(raw);
+  return m ? m.index + m[0].length : -1;
+}
+
+function extractPartialStringArray(raw: string, key: string): string[] | undefined {
+  let i = findArrayStart(raw, key);
+  if (i === -1) return undefined;
+
+  const items: string[] = [];
+  while (i < raw.length) {
+    while (i < raw.length && /[\s,]/.test(raw[i])) i += 1;
+    if (i >= raw.length || raw[i] === "]") break;
+    if (raw[i] !== '"') break;
+
+    const start = i;
+    i += 1;
+    let escaped = false;
+    let closed = false;
+    while (i < raw.length) {
+      const ch = raw[i];
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        closed = true;
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    if (!closed) break;
+    try {
+      const parsed = JSON.parse(raw.slice(start, i));
+      if (typeof parsed === "string" && parsed.trim()) items.push(parsed.trim());
+    } catch {
+      break;
+    }
+  }
+  return items.length ? items : undefined;
+}
+
+function extractPartialCards(raw: string): Card[] | undefined {
+  let i = findArrayStart(raw, "cards");
+  if (i === -1) return undefined;
+
+  const objs: unknown[] = [];
+  while (i < raw.length) {
+    while (i < raw.length && /[\s,]/.test(raw[i])) i += 1;
+    if (i >= raw.length || raw[i] === "]") break;
+    if (raw[i] !== "{") break;
+
+    const start = i;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let closed = false;
+    while (i < raw.length) {
+      const ch = raw[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+      } else {
+        if (ch === '"') inString = true;
+        else if (ch === "{") depth += 1;
+        else if (ch === "}") {
+          depth -= 1;
+          if (depth === 0) {
+            closed = true;
+            i += 1;
+            break;
+          }
+        }
+      }
+      i += 1;
+    }
+    if (!closed) break;
+    try {
+      objs.push(JSON.parse(raw.slice(start, i)));
+    } catch {
+      break;
+    }
+  }
+  if (!objs.length) return undefined;
+  const normalized = normalizeCards(objs);
+  return normalized.length ? normalized : undefined;
+}
+
+function extractPartialString(raw: string, key: string): string | undefined {
+  const m = raw.match(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)`));
   if (!m) return undefined;
   return m[1]
     .replace(/\\n/g, " ")
@@ -312,7 +495,7 @@ function estimateMilestoneDone(raw: string): number {
 
 async function readSseCompletion(
   res: Response,
-  onPartial?: (partial: { esencia?: string; done?: number }) => void,
+  onPartial?: LlmParams["onPartial"],
 ): Promise<{ content: string; model?: string }> {
   const reader = res.body?.getReader();
   if (!reader) {
@@ -353,7 +536,10 @@ async function readSseCompletion(
           content += delta;
           if (onPartial) {
             onPartial({
-              esencia: extractPartialEsencia(content),
+              title: extractPartialString(content, "title"),
+              esencia: extractPartialString(content, "esencia"),
+              actions: extractPartialStringArray(content, "actions"),
+              cards: extractPartialCards(content),
               done: estimateMilestoneDone(content),
             });
           }

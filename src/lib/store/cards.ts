@@ -22,7 +22,8 @@ function markDependents(card: Card, owner: KnowledgeNode) {
     const i = b.nodes.findIndex((x) => x.id === owner.id);
     return b.nodes.slice(i + 1).some((x) => x.id === n.id);
   });
-  const reason = `Cambio en «${card.text}» (${card.scope}) desde «${owner.title}»`;
+  const shortQuote = (t: string) => (t.length > 56 ? `${t.slice(0, 56).trimEnd()}…` : t);
+  const reason = `Cambio en «${shortQuote(card.text)}» (${card.scope}) desde «${owner.title}»`;
   affected.forEach((n) => {
     n.status = "desactualizada";
     n.staleReason = reason;
@@ -66,18 +67,6 @@ export function ignoreCard(c: Card) {
   toast("Supuesto ignorado: las láminas dependientes quedan desactualizadas");
 }
 
-export function resolvePreference(keep: Card, all: Card[]) {
-  const owner = ownerOfCard(keep);
-  keep.state = "confirmado";
-  keep.phase = undefined;
-  all.filter((c) => c.id !== keep.id).forEach((c) => (c.state = "ignorado"));
-  if (owner) {
-    touch(owner);
-    markDependents(keep, owner);
-  }
-  toast("Preferencia resuelta para este ámbito");
-}
-
 
 export function editCard(c: Card, text: string) {
   if (!text.trim()) return;
@@ -102,7 +91,7 @@ export function removeCard(c: Card) {
   toast("Carta quitada");
 }
 
-export function setScope(c: Card, scope: Scope) {
+function setScope(c: Card, scope: Scope) {
   const owner = ownerOfCard(c);
   c.scope = scope;
   c.phase = undefined;
@@ -135,14 +124,4 @@ export function restoreTerms(node: KnowledgeNode) {
   node.replaced = {};
   touch(node);
   toast("Texto original restaurado");
-}
-
-export function addPreference(text: string, scope: Scope) {
-  const node = activeNode();
-  if (!node) return;
-  const pref = card("preferencia", text, { scope, source: "usuario" });
-  node.cards.push(pref);
-  touch(node);
-  markDependents(pref, node);
-  toast("Preferencia guardada");
 }

@@ -23,20 +23,19 @@ export interface BriefQuestion {
   detail: string;
 }
 
-/** Deduce la intención sin preguntarla cuando el mensaje ya la dice. */
-export function inferGoal(input: string): BriefGoal | '' {
+/** Deduce la intención según las 3 tareas de Herbario cuando el mensaje ya la dice. */
+function inferGoal(input: string): BriefGoal | '' {
   const t = input.toLowerCase();
   if (/no s[ée] qu[ée] le pasa|no s[ée] qu[ée] pedir/.test(t)) return 'diagnosticar';
-  if (/identificar|qu[ée] planta es|c[óo]mo se llama|reconocer|especie/.test(t)) {
-    return 'identificar';
-  }
-  if (/elegir|escoger|qu[ée] planta|recomiend|opciones|busco una planta|quiero una planta|planta para/.test(t)) {
-    return 'elegir';
-  }
-  if (/amarill|mancha|enroll|seca|seco|plaga|bicho|pulg|ara[ñn]a|pudr|marchit|no crece|se cae|telara/.test(t)) {
+  if (/amarill|mancha|enroll|seca|seco|plaga|bicho|pulg|ara[ñn]a|pudr|marchit|se cae|telara|mal olor|tallo blando/.test(t)) {
     return 'diagnosticar';
   }
-  if (/cuidar|riego|regar|abono|fertiliz|trasplant|poda|luz|humedad/.test(t)) return 'cuidar';
+  if (/elegir|escoger|qu[ée] planta.*(compr|pon|tener)|recomiend|opciones|busco una planta|quiero una planta|planta para|me regalaron/.test(t)) {
+    return 'elegir';
+  }
+  if (/cuidar|rutina|riego|regar|estaci[óo]n|viaje|ajust|abono|fertiliz|trasplant|poda|luz|humedad|no s[ée] qu[ée] planta es|identificar|c[óo]mo se llama/.test(t)) {
+    return 'cuidar';
+  }
   return '';
 }
 
@@ -50,15 +49,15 @@ export function detectBrief(input: string): Partial<Brief> {
   else if (/poca luz|sombra|sin sol|ventana norte|orientaci[óo]n norte/.test(t)) out.light = 'poca';
   else if (/luz indirecta|semisombra|junto a (la )?ventana|ventana/.test(t)) out.light = 'indirecta';
 
-  if (/cada (2|dos) semanas|quincenal|poco riego|riego espaciado|casi no riego/.test(t)) out.water = 'bajo';
+  if (/cada (2|dos) semanas|quincenal|poco riego|riego espaciado|casi no riego|cuando me acuerdo/.test(t)) out.water = 'bajo';
   else if (/cada (7|8|9|10|siete|ocho|nueve|diez) d|una vez a la semana|semanal/.test(t)) out.water = 'medio';
   else if (/cada (3|4|5|tres|cuatro|cinco) d|todos los d|riego abundante|mucho riego/.test(t)) out.water = 'alto';
 
   if (/no drena|sin (orificio|agujero)|no tiene (orificio|agujero)/.test(t)) out.drainage = 'no';
   else if (/drena|orificio|agujero/.test(t)) out.drainage = 'si';
 
-  if (/no (tengo|hay) mascotas|sin mascotas/.test(t)) out.pets = 'sin_mascotas';
-  else if (/gato|perro|mascota|niñ/.test(t)) out.pets = 'mascotas';
+  if (/no (tengo|hay) (mascotas|niñ)|sin mascotas/.test(t)) out.pets = 'sin_mascotas';
+  else if (/gato|perro|mascota|niñ|beb[ée]/.test(t)) out.pets = 'mascotas';
 
   if (/poco espacio|pequeñ|escritorio|estante|balc[óo]n/.test(t)) out.space = 'pequeno';
   else if (/espacio amplio|sal[óo]n|terraza|patio/.test(t)) out.space = 'amplio';
@@ -72,11 +71,23 @@ export function detectBrief(input: string): Partial<Brief> {
   else if (/trasplant|cambi[ée] de maceta|cambio de maceta/.test(t)) out.recent = 'trasplante';
   else if (/no (la )?he (abonado|trasplantado)|sin abono|sin trasplant/.test(t)) out.recent = 'nada';
 
+  if (/mal olor|huele mal|podrid/.test(t)) out.soil = 'mal_olor';
+  else if (/tierra.*(mojad|h[úu]med|encharc)|sustrato.*(mojad|h[úu]med|encharc)|agua en el plato/.test(t)) out.soil = 'humeda';
+  else if (/tierra.*seca|sustrato.*seco/.test(t)) out.soil = 'seca';
+
+  if (/tallo blando|huele mal|mal olor|muchos bichos|podrid/.test(t)) out.urgency = 'grave';
+  else if (/una (sola )?hoja vieja|hoja vieja de abajo/.test(t)) out.urgency = 'normal';
+  else if (/varias hojas|muchas hojas/.test(t)) out.urgency = 'varias';
+
+  if (/viento|corriente|aire acondicionado|calefacci[óo]n|radiador/.test(t)) out.drafts = 'si';
+  if (/viaj|fuera de casa|salgo varios d[íi]as/.test(t)) out.travel = 'si';
+  if (/me regalaron|regalo/.test(t)) out.gifted = 'si';
+
   return out;
 }
 
-export function hasSymptom(input: string): boolean {
-  return /amarill|mancha|enroll|seca|seco|borde|plaga|bicho|pulg|ara[ñn]a|pudr|marchit|ca[íi]d|no crece|telara|punto/.test(
+function hasSymptom(input: string): boolean {
+  return /amarill|mancha|enroll|seca|seco|borde|plaga|bicho|pulg|ara[ñn]a|pudr|marchit|ca[íi]d|no crece|telara|punto|tallo blando|mal olor/.test(
     input.toLowerCase()
   );
 }
@@ -84,168 +95,164 @@ export function hasSymptom(input: string): boolean {
 const GOAL: BriefQuestion = {
   id: 'goal',
   target: 'goal',
-  title: '¿Qué te sería más útil?',
-  help: 'Con esto decido si la respuesta debe diagnosticar, cuidar o comparar plantas.',
-  chip: 'Objetivo',
+  title: '¿En qué te ayudo hoy?',
+  help: 'Así adapto la respuesta a tu tarea: resolver un problema, elegir una planta o cuidarla día a día.',
+  chip: 'Tarea',
   options: [
-    { label: 'Saber qué le pasa', value: 'diagnosticar', hint: 'Diagnóstico' },
-    { label: 'Identificar una planta', value: 'identificar', hint: 'Rasgos' },
-    { label: 'Aprender a cuidarla', value: 'cuidar', hint: 'Cuidados' },
-    { label: 'Elegir una planta', value: 'elegir', hint: 'Comparar' }
+    { label: 'Resolver un problema', value: 'diagnosticar', hint: 'Hoja amarilla, bichos…' },
+    { label: 'Elegir una planta', value: 'elegir', hint: 'Luz, espacio y rutina' },
+    { label: 'Cuidar una planta', value: 'cuidar', hint: 'Rutina y ajustes' }
   ],
-  assumption: 'Quieres saber qué le pasa a la planta.',
-  detail: 'Si buscabas cuidados o una recomendación, el enfoque de la respuesta cambia.'
+  assumption: 'Quieres resolver un problema visible en tu planta.',
+  detail: 'Si buscas elegir una planta nueva o armar una rutina de cuidado, los pasos cambian.'
 };
 
 const SYMPTOM: BriefQuestion = {
   id: 'symptom',
   target: 'symptom',
-  title: '¿Qué ves en la planta?',
-  help: 'Un síntoma concreto cambia el diagnóstico. Si no ves nada raro, también sirve.',
+  title: '¿Qué notas en la planta?',
+  help: 'Revisamos primero lo que se ve en hojas, tallo o debajo de las hojas.',
   chip: 'Síntoma',
   options: [
     { label: 'Hojas amarillas', value: 'amarillas' },
     { label: 'Manchas o bordes secos', value: 'manchas' },
-    { label: 'Hojas enrolladas o caídas', value: 'enrolladas' },
-    { label: 'Bichos o telarañas', value: 'bichos' },
-    { label: 'No veo nada raro', value: 'nada' }
+    { label: 'Bichos o manchas debajo', value: 'bichos' },
+    { label: 'Tallo blando o mal olor', value: 'urgente' },
+    { label: 'No crece como antes', value: 'lenta' }
   ],
-  assumption: 'No hay un síntoma visible; la planta solo no crece como esperabas.',
-  detail: 'Si hay un síntoma concreto, el diagnóstico puede ser mucho más específico.'
+  assumption: 'Notas un cambio leve en las hojas.',
+  detail: 'Si hay tallo blando, mal olor o muchos bichos, conviene actuar de inmediato.'
 };
 
-const SINCE: BriefQuestion = {
-  id: 'since',
-  target: 'since',
-  title: '¿Desde cuándo lo notas?',
-  help: 'Si empezó esta semana busco un cambio reciente; si lleva meses, miro el cuidado de fondo.',
-  chip: 'Desde cuándo',
+const URGENCY: BriefQuestion = {
+  id: 'urgency',
+  target: 'urgency',
+  title: '¿Es solo una hoja vieja o ves señales graves?',
+  help: 'Si es una hoja vieja de abajo suele ser normal; si hay tallo blando, mal olor o muchos bichos, actuamos ya.',
+  chip: 'Gravedad',
   options: [
-    { label: 'Menos de una semana', value: 'menos_semana' },
-    { label: 'Dos o tres semanas', value: 'semanas' },
-    { label: 'Más de un mes', value: 'meses', hint: 'Puede ser crónico' }
+    { label: 'Solo 1 hoja vieja de abajo', value: 'normal', hint: 'Suele ser normal' },
+    { label: 'Afecta a varias hojas', value: 'varias' },
+    { label: 'Tallo blando, mal olor o muchos bichos', value: 'grave', hint: 'Urgente' }
   ],
-  assumption: 'El síntoma empezó hace menos de una semana.',
-  detail: 'Si lleva más tiempo, el daño puede ser crónico y el tratamiento cambia.'
+  assumption: 'Afecta a varias hojas pero no hay señales urgentes.',
+  detail: 'Si es una hoja vieja no hace falta cambiar nada; si es urgente actuamos sin esperar.'
+};
+
+const SOIL: BriefQuestion = {
+  id: 'soil',
+  target: 'soil',
+  title: 'Al meter el dedo en la tierra, ¿cómo está?',
+  help: 'Sentir la tierra y comprobar si huele mal descarta rápido exceso o falta de agua.',
+  chip: 'Tierra',
+  options: [
+    { label: 'Seca', value: 'seca' },
+    { label: 'Húmeda o encharcada', value: 'humeda' },
+    { label: 'Huele mal', value: 'mal_olor', hint: 'Señal urgente' }
+  ],
+  assumption: 'La tierra está húmeda pero sin mal olor.',
+  detail: 'Si está seca o huele mal, el primer cambio seguro es completamente distinto.'
 };
 
 const DRAINAGE: BriefQuestion = {
   id: 'drainage',
   target: 'drainage',
-  title: '¿La maceta tiene agujeros?',
-  help: 'Si no drena, el agua se queda en el fondo y el diagnóstico cambia.',
+  title: '¿La maceta drena o queda agua en el plato?',
+  help: 'El agua acumulada en el fondo o el plato pudre las raíces.',
   chip: 'Drenaje',
   options: [
-    { label: 'Sí, drena', value: 'si' },
-    { label: 'No tiene', value: 'no', hint: 'El agua se estanca' }
+    { label: 'Sí, drena y sin agua en el plato', value: 'si' },
+    { label: 'No tiene agujeros o acumula agua', value: 'no', hint: 'Riesgo de encharque' }
   ],
-  assumption: 'La maceta tiene orificio de drenaje.',
-  detail: 'Si no drena, el exceso de agua pudre la raíz y el amarilleamiento no se detiene.'
+  assumption: 'La maceta tiene drenaje y el plato queda vacío.',
+  detail: 'Si el agua se estanca, vaciar el plato o cambiar drenaje va primero.'
 };
 
 const WATER: BriefQuestion = {
   id: 'water',
   target: 'water',
-  title: '¿Cada cuánto la riegas?',
-  help: 'El riego es la causa más común de hojas amarillas y raíces podridas.',
+  title: '¿Cada cuántos días sueles acordarte de regar?',
+  help: 'Así ajustamos el consejo a tu rutina real, sin calendarios imposibles.',
   chip: 'Riego',
   options: [
     { label: 'Cada 3-5 días', value: 'alto' },
-    { label: 'Cada 7-10 días', value: 'medio' },
-    { label: 'Cada 2 semanas o más', value: 'bajo' }
+    { label: 'Una vez por semana', value: 'medio' },
+    { label: 'Cada 2 semanas o cuando me acuerdo', value: 'bajo' }
   ],
-  assumption: 'La riegas más o menos cada semana.',
-  detail: 'Si riegas mucho más o mucho menos, el diagnóstico cambia.'
+  assumption: 'Riegas aproximadamente una vez por semana.',
+  detail: 'Con riegos muy seguidos o muy espaciados, la causa o las plantas adecuadas cambian.'
 };
 
 const RECENT: BriefQuestion = {
   id: 'recent',
   target: 'recent',
-  title: '¿La has abonado o trasplantado hace poco?',
-  help: 'Un abono o un trasplante reciente explica muchos cambios de hoja.',
-  chip: 'Abono o trasplante',
+  title: '¿La moviste, abonaste o cambiaste de maceta hace poco?',
+  help: 'Recordar qué pasó en las últimas semanas ayuda a elegir un solo cambio seguro.',
+  chip: 'Cambios previos',
   options: [
-    { label: 'Aboné', value: 'abono' },
-    { label: 'Trasplanté', value: 'trasplante' },
-    { label: 'Ninguna', value: 'nada' }
+    { label: 'La aboné', value: 'abono' },
+    { label: 'La cambié de maceta', value: 'trasplante' },
+    { label: 'Nada de eso', value: 'nada' }
   ],
-  assumption: 'No la has abonado ni trasplantado en las últimas semanas.',
-  detail: 'El exceso de abono o un trasplante reciente cambian la causa probable.'
+  assumption: 'No la has abonado ni cambiado de maceta recientemente.',
+  detail: 'Un abono o trasplante reciente cambia la causa principal.'
 };
 
 const LIGHT: BriefQuestion = {
   id: 'light',
   target: 'light',
-  title: '¿Cuánta luz recibe?',
-  help: 'La luz decide qué plantas sobreviven y cuánto riego necesitan.',
+  title: '¿Cuánta luz llega al lugar durante el día?',
+  help: 'Fíjate si entra sol directo o si cortinas y muebles tapan la luz.',
   chip: 'Luz',
   options: [
     { label: 'Sol directo', value: 'sol', hint: 'Varias horas de sol' },
-    { label: 'Luz indirecta', value: 'indirecta', hint: 'Junto a una ventana' },
-    { label: 'Poca luz', value: 'poca', hint: 'Sombra o interior' }
+    { label: 'Luz indirecta', value: 'indirecta', hint: 'Cerca de una ventana' },
+    { label: 'Poca luz', value: 'poca', hint: 'Interior o sombra' }
   ],
-  assumption: 'La planta recibe luz indirecta.',
-  detail: 'Con sol directo puede quemarse; con poca luz crece lento y consume menos agua.'
+  assumption: 'El espacio recibe luz indirecta.',
+  detail: 'Si hay poca luz o sol directo, las plantas que sobreviven y el riego cambian.'
 };
 
 const PETS: BriefQuestion = {
   id: 'pets',
   target: 'pets',
-  title: '¿Hay gatos o perros en casa?',
-  help: 'Descarto plantas tóxicas antes de recomendarte una.',
-  chip: 'Mascotas',
+  title: '¿Hay mascotas o niños en casa?',
+  help: 'Si hay mascotas o niños que puedan tocar o morder la planta, descarto las tóxicas primero.',
+  chip: 'Convivencia',
   options: [
-    { label: 'Sí', value: 'mascotas' },
+    { label: 'Sí, hay mascotas o niños', value: 'mascotas' },
     { label: 'No', value: 'sin_mascotas' }
   ],
-  assumption: 'No hay mascotas en casa.',
-  detail: 'Si las hay, descarto las plantas tóxicas para gatos y perros.'
+  assumption: 'No hay mascotas ni niños pequeños en casa.',
+  detail: 'Si los hay, descarto todas las plantas tóxicas antes de comparar opciones.'
 };
 
 const SPACE: BriefQuestion = {
   id: 'space',
   target: 'space',
-  title: '¿Cuánto sitio hay?',
-  help: 'El tamaño cambia qué plantas puedo recomendarte.',
+  title: '¿Cuánto espacio hay para la maceta?',
+  help: 'Vemos dónde cabe sin estorbar y si tiene sitio para crecer.',
   chip: 'Espacio',
   options: [
-    { label: 'Poco', value: 'pequeno', hint: 'Escritorio o estante' },
-    { label: 'Amplio', value: 'amplio', hint: 'Suelo o terraza' }
+    { label: 'Poco espacio', value: 'pequeno', hint: 'Mesa, estante o rincón' },
+    { label: 'Espacio amplio', value: 'amplio', hint: 'Suelo o ventana grande' }
   ],
-  assumption: 'Cabe una maceta de hasta 20 cm de diámetro.',
-  detail: 'Con poco espacio descarto plantas grandes.'
+  assumption: 'Cabe una maceta mediana sin estorbar.',
+  detail: 'Con poco espacio descarto plantas grandes o de crecimiento rápido.'
 };
 
-const LEAF_TRAIT: BriefQuestion = {
-  id: 'leaf_trait',
-  target: 'symptom',
-  title: '¿Cómo son sus hojas?',
-  help: 'La forma y textura de la hoja descarta la mayoría de confusiones comunes.',
-  chip: 'Hojas',
+const TRAVEL: BriefQuestion = {
+  id: 'travel',
+  target: 'travel',
+  title: '¿Sueles viajar o pasar varios días fuera?',
+  help: 'Sirve para elegir plantas resistentes o dejar instrucciones simples a quien la riegue.',
+  chip: 'Viajes',
   options: [
-    { label: 'Grandes, anchas o con cortes', value: 'hoja_ancha' },
-    { label: 'Carnosas o gruesas', value: 'hoja_carnosa', hint: 'Tipo suculenta' },
-    { label: 'Alargadas en espada o cinta', value: 'hoja_espada' },
-    { label: 'Pequeñas en enredadera o finas', value: 'hoja_fina' }
+    { label: 'Sí, a veces salgo varios días', value: 'si' },
+    { label: 'Casi siempre estoy en casa', value: 'no' }
   ],
-  assumption: 'Tiene hojas verdes medianas sin suculencia marcada.',
-  detail: 'Si tiene hojas carnosas, en espada o divididas, la familia botánica cambia por completo.'
-};
-
-const GROWTH_HABIT: BriefQuestion = {
-  id: 'growth_habit',
-  target: 'symptom',
-  title: '¿Qué porte tiene la planta?',
-  help: 'El modo de crecimiento separa especies parecidas de un mismo género.',
-  chip: 'Porte',
-  options: [
-    { label: 'Erguida desde la base', value: 'porte_erguido' },
-    { label: 'Colgante o trepadora', value: 'porte_colgante' },
-    { label: 'En roseta compacta', value: 'porte_roseta' },
-    { label: 'Con tallo o tronco leñoso', value: 'porte_lenoso' }
-  ],
-  assumption: 'Crece erguida en maceta sin tallo leñoso.',
-  detail: 'Un porte colgante, en roseta o leñoso descarta especies erectas.'
+  assumption: 'No pasas largas temporadas fuera de casa.',
+  detail: 'Si viajas con frecuencia, conviene priorizar plantas que toleren sequía.'
 };
 
 function isAnswered(question: BriefQuestion, brief: Brief): boolean {
@@ -254,7 +261,7 @@ function isAnswered(question: BriefQuestion, brief: Brief): boolean {
 }
 
 /**
- * Preguntas que de verdad cambian la respuesta, en orden de impacto.
+ * Preguntas que de verdad cambian la respuesta, alineadas a las 3 tareas de Herbario.
  * Solo devuelve las que el mensaje no responde ya.
  */
 export function questionsFor(input: string, brief: Brief = {}): BriefQuestion[] {
@@ -269,38 +276,16 @@ export function questionsFor(input: string, brief: Brief = {}): BriefQuestion[] 
 
   if (goal === 'diagnosticar') {
     if (!hasSymptom(input)) out.push(SYMPTOM);
-    out.push(SINCE, DRAINAGE, WATER, RECENT);
-  } else if (goal === 'identificar') {
-    out.push(LEAF_TRAIT, GROWTH_HABIT, LIGHT);
-  } else if (goal === 'cuidar') {
-    out.push(LIGHT, WATER, DRAINAGE, RECENT);
+    out.push(URGENCY, SOIL, DRAINAGE, WATER, RECENT);
   } else if (goal === 'elegir') {
-    out.push(PETS, LIGHT, SPACE, WATER);
+    if (answered.gifted === 'si') {
+      out.push(LIGHT, SPACE, PETS);
+    } else {
+      out.push(PETS, LIGHT, SPACE, WATER, TRAVEL);
+    }
+  } else if (goal === 'cuidar' || goal === 'identificar') {
+    out.push(LIGHT, WATER, SOIL, TRAVEL);
   }
 
   return out.filter((q) => !isAnswered(q, answered));
-}
-
-const SYMPTOM_TEXT: Record<string, string> = {
-  amarillas: 'Tiene hojas amarillas.',
-  manchas: 'Tiene manchas y los bordes secos.',
-  enrolladas: 'Tiene las hojas enrolladas o caídas.',
-  bichos: 'Veo bichos o telarañas en las hojas.',
-  nada: 'No veo nada raro, pero no crece como esperaba.',
-  hoja_ancha: 'Sus hojas son grandes y anchas.',
-  hoja_carnosa: 'Sus hojas son carnosas y gruesas.',
-  hoja_espada: 'Sus hojas son alargadas en forma de espada.',
-  hoja_fina: 'Tiene hojas pequeñas o finas.',
-  porte_erguido: 'Crece erguida desde la base.',
-  porte_colgante: 'Tiene porte colgante o trepador.',
-  porte_roseta: 'Crece en roseta compacta.',
-  porte_lenoso: 'Tiene tallo o tronco leñoso.'
-};
-
-/** Añade el síntoma al mensaje sin convertirlo en un formulario. */
-export function applySymptom(input: string, value: string): string {
-  const add = SYMPTOM_TEXT[value];
-  if (!add) return input;
-  const base = input.trim().replace(/[.!?]+$/, '');
-  return base ? `${base}. ${add}` : add;
 }

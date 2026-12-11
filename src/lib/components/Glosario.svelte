@@ -55,7 +55,9 @@
           <button
             type="button"
             class="btn tiny ghost"
-            onclick={resetGlossary}
+            onclick={() => {
+              if (confirm('Se borrarán los términos añadidos. ¿Restaurar el glosario inicial?')) resetGlossary();
+            }}
             title="Restaurar los términos iniciales"
           >
             <RotateCcw size={13} /> Restaurar base
@@ -77,7 +79,7 @@
             type="text"
             class="glossary-input"
             bind:value={newWord}
-            placeholder="Consultar palabra o frase corta a la IA (ej. turgencia)…"
+            placeholder="Consultar término (ej. turgencia)"
             maxlength="40"
             disabled={loading}
           />
@@ -144,6 +146,20 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
+  }
+  @media (max-width: 620px) {
+    .glossary-modal :global(.modal-head) {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .glossary-modal :global(.modal-head > div:first-child) {
+      flex: 1 1 180px;
+      min-width: 0;
+    }
+    .glossary-modal :global(.modal-head h2) {
+      font-size: 18px;
+    }
   }
   .glossary-tools {
     display: flex;
