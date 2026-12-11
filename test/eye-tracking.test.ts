@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { dwellWeights } from '../src/lib/eye-tracking/dwell';
+import { REGISTERED_AOIS } from '../src/lib/eye-tracking/types';
 import {
   fitGazeModel,
   predictGaze,
@@ -66,5 +68,34 @@ describe('fitGazeModel', () => {
 
   test('rechaza calibraciones con menos de 6 muestras', () => {
     expect(fitGazeModel(cleanSamples().slice(0, 5))).toBe(null);
+  });
+});
+
+describe('dwellWeights', () => {
+  test('pondera cada muestra por el tiempo transcurrido desde la anterior', () => {
+    const weights = dwellWeights([{ t: 0 }, { t: 60 }, { t: 120 }, { t: 420 }, { t: 440 }]);
+    expect(weights).toEqual([1, 1, 1, 4, 0.5]);
+  });
+
+  test('sin muestras no hay pesos', () => {
+    expect(dwellWeights([])).toEqual([]);
+  });
+});
+
+describe('REGISTERED_AOIS', () => {
+  test('incluye las sub-áreas de la lámina sin duplicar ids', () => {
+    const ids = REGISTERED_AOIS.map((a) => a.id);
+    for (const id of [
+      'lamina-head',
+      'lamina-prompt',
+      'lamina-answer',
+      'lamina-details',
+      'lamina-candidates',
+      'lamina-actions',
+      'lamina-refine'
+    ]) {
+      expect(ids).toContain(id);
+    }
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

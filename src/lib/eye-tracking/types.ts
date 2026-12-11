@@ -1,4 +1,17 @@
-export type AoiId = 'topbar' | 'herbario' | 'lamina' | 'barra-cultivo' | 'modal' | 'fuera';
+export type AoiId =
+  | 'topbar'
+  | 'herbario'
+  | 'lamina'
+  | 'lamina-head'
+  | 'lamina-prompt'
+  | 'lamina-answer'
+  | 'lamina-details'
+  | 'lamina-candidates'
+  | 'lamina-actions'
+  | 'lamina-refine'
+  | 'barra-cultivo'
+  | 'modal'
+  | 'fuera';
 
 export interface AoiDefinition {
   id: Exclude<AoiId, 'modal' | 'fuera'>;
@@ -20,7 +33,42 @@ export const REGISTERED_AOIS: AoiDefinition[] = [
   {
     id: 'lamina',
     label: 'Lámina de respuesta',
-    description: 'Contenido principal, síntesis, acciones, candidatas y cartas'
+    description: 'Contenedor principal; fallback de márgenes y zonas sin sub-área'
+  },
+  {
+    id: 'lamina-head',
+    label: 'Cabecera de la lámina',
+    description: 'Título, estado, fijar y acciones de la respuesta'
+  },
+  {
+    id: 'lamina-prompt',
+    label: 'Tu mensaje',
+    description: 'Consulta original, texto completo e imagen adjunta'
+  },
+  {
+    id: 'lamina-answer',
+    label: 'Respuesta',
+    description: 'Síntesis y explicación principal'
+  },
+  {
+    id: 'lamina-details',
+    label: 'Detalles y observaciones',
+    description: 'Lo observado en la foto y secciones desplegables'
+  },
+  {
+    id: 'lamina-candidates',
+    label: 'Plantas candidatas',
+    description: 'Candidatas, comparación y notas de seguridad'
+  },
+  {
+    id: 'lamina-actions',
+    label: 'Qué hacer y cuidado',
+    description: 'Acciones, datos de cuidado y supuestos críticos'
+  },
+  {
+    id: 'lamina-refine',
+    label: 'Afina y procedencia',
+    description: 'Preguntas de refinamiento y enlaces de procedencia'
   },
   {
     id: 'barra-cultivo',

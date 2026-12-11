@@ -17,6 +17,7 @@
     stopEyeTracking,
     VALIDATION_TARGET_COUNT
   } from '#lib/eye-tracking/tracker.svelte';
+  import { dwellWeights } from '#lib/eye-tracking/dwell';
   import { REGISTERED_AOIS, type AoiId } from '#lib/eye-tracking/types';
 
   const CLICKS_PER_POINT = 3;
@@ -153,14 +154,17 @@
 
     if (sampleCount === 0 && fixationCount === 0) return;
 
-    // Paso 1: acumular intensidad en canal alfa (área amplia: 105–140 px reales)
-    for (const s of gaze.samples) {
+    // Paso 1: acumular intensidad en canal alfa, ponderada por tiempo de permanencia
+    const weights = dwellWeights(gaze.samples);
+    for (let i = 0; i < gaze.samples.length; i++) {
+      const s = gaze.samples[i];
       const px = s.x * scale;
       const py = s.y * scale;
       const r = 105 * scale;
+      const alpha = 0.04 * weights[i];
       const grad = ctx.createRadialGradient(px, py, 2, px, py, r);
-      grad.addColorStop(0, 'rgba(0, 0, 0, 0.24)');
-      grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.11)');
+      grad.addColorStop(0, `rgba(0, 0, 0, ${alpha})`);
+      grad.addColorStop(0.55, `rgba(0, 0, 0, ${alpha * 0.46})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -168,12 +172,17 @@
       ctx.fill();
     }
 
+    // Las fijaciones se enfatizan de forma relativa: la más larga pesa más
+    let maxFixationMs = 1;
+    for (const f of gaze.fixations) {
+      if (f.durationMs > maxFixationMs) maxFixationMs = f.durationMs;
+    }
     for (const f of gaze.fixations) {
       const px = f.x * scale;
       const py = f.y * scale;
-      const boost = Math.min(1, f.durationMs / 700);
-      const r = (115 + boost * 30) * scale;
-      const strength = 0.28 + boost * 0.32;
+      const dwell = f.durationMs / maxFixationMs;
+      const r = (112 + dwell * 30) * scale;
+      const strength = 0.18 + dwell * 0.42;
       const grad = ctx.createRadialGradient(px, py, 3, px, py, r);
       grad.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
       grad.addColorStop(0.5, `rgba(0, 0, 0, ${strength * 0.5})`);

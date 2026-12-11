@@ -22,6 +22,7 @@ import {
   type SavedGazeFile
 } from './types';
 
+const REGISTERED_AOI_IDS = new Set<string>(REGISTERED_AOIS.map((a) => a.id));
 const SAMPLE_INTERVAL_MS = 60;
 const FIXATION_RADIUS_PX = 95;
 const MIN_FIXATION_MS = 150;
@@ -149,14 +150,8 @@ function pointToAoi(x: number, y: number): AoiId {
   if (!el) return 'fuera';
   const aoiEl = el.closest<HTMLElement>('[data-aoi]');
   const attr = aoiEl?.dataset.aoi;
-  if (
-    attr === 'topbar' ||
-    attr === 'herbario' ||
-    attr === 'lamina' ||
-    attr === 'barra-cultivo' ||
-    attr === 'modal'
-  ) {
-    return attr;
+  if (attr && (attr === 'modal' || REGISTERED_AOI_IDS.has(attr))) {
+    return attr as AoiId;
   }
   if (el.closest('.overlay')) return 'modal';
   return 'fuera';

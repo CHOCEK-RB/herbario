@@ -92,6 +92,8 @@ bun run build
 - Requiere cámara y WebGL/WASM (Chrome o Edge). Fuera de `localhost` necesita HTTPS.
 - MediaPipe se sirve desde `static/mediapipe/` (`/mediapipe/...`). Los binarios (~33 MB) se versionan para que la app funcione sin descargas extra.
 - Calibración: 12 puntos × 3 clics. Validación: 5 puntos no usados en la calibración, con error medio ≤ 7% de la diagonal.
+- El mapa de calor pondera cada muestra por el tiempo transcurrido y cada fijación por su duración; no usa el conteo bruto de muestras.
+- El tiempo se mide por sub-áreas de la lámina (cabecera, mensaje, respuesta, detalles, candidatas, acciones, refine). Lo colapsado o fuera de pantalla no suma hasta que se ve.
 - Los reportes se guardan en `data/gaze/` (ignorado por git).
 
 ## Persistencia

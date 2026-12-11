@@ -450,7 +450,7 @@
     onmouseup={handleSelectionEnd}
     ontouchend={handleSelectionEnd}
   >
-    <header class="lamina-head">
+    <header class="lamina-head" data-aoi="lamina-head">
       <div class="titles">
         <p class="eyebrow">
           {node.species || (generating ? 'Analizando…' : 'Sin definir')} · <span class="eyebrow-date">{formatDate(node.date)}</span>
@@ -565,7 +565,7 @@
     {/if}
 
     {#if node.prompt}
-      <section class="ask" aria-label="Tu mensaje">
+      <section class="ask" aria-label="Tu mensaje" data-aoi="lamina-prompt">
         <span class="ask-icon" aria-hidden="true"><UserRound size={15} /></span>
         <div>
           <span class="ask-label">Tu mensaje</span>
@@ -588,7 +588,7 @@
     {/if}
 
     {#if node.esencia}
-      <section class="essence" aria-label="Respuesta">
+      <section class="essence" aria-label="Respuesta" data-aoi="lamina-answer">
         <p class="eyebrow">Respuesta</p>
         <p class="essence-text">
           {#each segments(node) as part}
@@ -629,7 +629,7 @@
     {/if}
 
     {#if node.image && node.visualObservations?.length}
-      <details class="section visual-obs-section">
+      <details class="section visual-obs-section" data-aoi="lamina-details">
         <summary>
           <span class="section-title visual-obs-title"><ScanLine size={14} /> Lo que observé en la foto</span>
           <span class="section-cue">
@@ -653,7 +653,7 @@
     {/if}
 
     {#if done >= 3 && node.candidates?.length}
-      <section class="candidates" aria-label="Plantas candidatas">
+      <section class="candidates" aria-label="Plantas candidatas" data-aoi="lamina-candidates">
         {#each node.candidates as c (c.id)}
           <article class="cand">
             <div class="cand-art"><PlantArt art={c.art} color={c.color} /></div>
@@ -674,14 +674,14 @@
         {/each}
       </section>
       {#if node.brief?.pets === 'mascotas' || node.candidates.some((c) => c.pets !== 'segura')}
-        <p class="safety-note" role="note">
+        <p class="safety-note" role="note" data-aoi="lamina-candidates">
           Orientación botánica general: si convives con mascotas o niños pequeños, confirma la toxicidad exacta antes de llevarla a casa.
         </p>
       {/if}
     {/if}
 
     {#if done >= 1 && node.actions.length}
-      <section class="actions" aria-label="Acciones">
+      <section class="actions" aria-label="Acciones" data-aoi="lamina-actions">
         <h2>Qué hacer</h2>
         <ol>
           {#each node.actions as action, i (action)}
@@ -692,7 +692,7 @@
     {/if}
 
     {#if done >= 2 && node.params.length && node.brief?.goal !== 'diagnosticar'}
-      <section class="params-block" aria-labelledby="params-title">
+      <section class="params-block" aria-labelledby="params-title" data-aoi="lamina-actions">
         <h2 id="params-title">Datos de cuidado</h2>
         <div class="params">
           {#each node.params.slice(0, 4) as p (p.label)}
@@ -706,7 +706,7 @@
     <SupuestosCriticos />
 
     {#if done >= 3 && node.sections.length}
-      <section class="sections">
+      <section class="sections" data-aoi="lamina-details">
         {#if parentNode && parentDiff.length}
           <details class="section section-diff" open>
             <summary>
@@ -743,7 +743,7 @@
       {@const questions = node.followUpQuestions}
       {@const answeredCount = questions.filter((q) => (refineAnswers[q.id] ?? '').trim()).length}
       {@const activeQ = questions[Math.min(refineStep, questions.length - 1)]}
-      <section class="refine-box" class:open={refineOpen} aria-label="Afina esta respuesta">
+      <section class="refine-box" class:open={refineOpen} aria-label="Afina esta respuesta" data-aoi="lamina-refine">
         <button
           type="button"
           class="refine-toggle"
@@ -858,7 +858,7 @@
       </section>
     {/if}
 
-    <footer class="provenance">
+    <footer class="provenance" data-aoi="lamina-refine">
       <span>{node.model}</span>
       <div class="prov-actions">
         <button class="link" onclick={() => openLedger('lamina')}><ScrollText size={13} /> Ver datos guardados</button>
