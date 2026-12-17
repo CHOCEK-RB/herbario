@@ -1,4 +1,5 @@
 import type { Brief, CardType, KnowledgeNode, Session, Term } from "../types";
+import type { DoorId } from "../data/onboarding";
 import { demoBranches } from "../demo-tasks";
 import { DEFAULT_GLOSSARY } from "../data/glossary";
 import { advanceUid } from "../data/factory";
@@ -20,6 +21,8 @@ export const app = $state({
   composer: "",
   composerImage: "",
   brief: {} as Brief,
+  guideDoor: null as DoorId | null,
+  guideStepIdx: 0,
   branchTarget: "new" as "active" | "new",
   newBranchName: "",
   assumptionEdits: {} as Record<string, string>,
@@ -39,6 +42,7 @@ export const app = $state({
   mapZoom: "medio" as "lejos" | "medio" | "cerca",
   mapQuery: "",
   leftOpen: false,
+  leftHidden: false,
   rightOpen: false,
   stress: false,
   hydrated: false,

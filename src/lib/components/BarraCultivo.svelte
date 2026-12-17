@@ -2,11 +2,14 @@
   import {
     GitFork,
     ImagePlus,
+    Plus,
     Send,
     Square,
     TriangleExclamationPoint,
     X
   } from '@lucide/svelte';
+  import { appendHintToPrompt, missingPromptHints } from '#lib/prompt-hints';
+  import { getDoorGuide, type GuideOption } from '#lib/data/onboarding';
   import {
     MAX_PROMPT_CHARS,
     activeBranch,
@@ -20,6 +23,8 @@
     streamingNode,
     toast
   } from '#lib/store.svelte';
+
+  const SHOW_TONE_SELECTOR = false;
 
   let textarea: HTMLTextAreaElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
@@ -123,19 +128,137 @@
     const file = e.dataTransfer?.files?.[0];
     void handleImageFile(file);
   }
+  interface ComposerHint {
+    id: string;
+    label: string;
+    question?: string;
+    why?: string;
+    options: { label: string; snippet: string }[];
+  }
+
+  function formatAiSnippet(prefix: string, answer: string): string {
+    const cleanPrefix = prefix.replace(/^[¿¡]+|[?:!]+$/g, '').trim();
+    const cleanAnswer = answer.trim();
+    if (!cleanPrefix) return cleanAnswer;
+    // Si la opción ya incluye el contexto (ej. empieza igual), no duplicar
+    if (cleanAnswer.toLowerCase().startsWith(cleanPrefix.toLowerCase())) return cleanAnswer;
+    return `${cleanPrefix}: ${cleanAnswer}`;
+  }
+
   const activeGoal = $derived(app.brief.goal || current?.brief?.goal || '');
-  const placeholder = $derived(
-    activeGoal === 'elegir' || branch?.species === 'Varias especies'
-      ? 'Tu luz, espacio, mascotas o niños y riego…'
-      : activeGoal === 'cuidar'
-        ? 'Qué planta tienes o qué ajuste quieres probar…'
-        : 'Qué ves en tu planta, tierra y último riego…'
+  let openHintId = $state<string | null>(null);
+  let lastHintNodeId = $state('');
+
+  $effect(() => {
+    const id = current?.id ?? '';
+    if (id !== lastHintNodeId) {
+      lastHintNodeId = id;
+      openHintId = null;
+    }
+  });
+
+  const aiHints = $derived.by<ComposerHint[]>(() => {
+    if (!current?.followUpQuestions?.length) return [];
+    const composerLower = app.composer.toLowerCase();
+    return current.followUpQuestions
+      .filter((q) => q.options.length > 0)
+      .map((q) => {
+        const chipLabel = q.label?.trim() || q.question;
+        const prefix = q.label?.trim() || q.question;
+        const options = q.options.slice(0, 4).map((opt) => ({
+          label: opt,
+          snippet: formatAiSnippet(prefix, opt)
+        }));
+        return {
+          id: q.id,
+          label: chipLabel,
+          question: q.question,
+          why: q.why,
+          options
+        };
+      })
+      .filter((h) => !h.options.some((o) => composerLower.includes(o.snippet.toLowerCase())))
+      .slice(0, 3);
+  });
+
+  const activeGuide = $derived(!current && app.guideDoor ? getDoorGuide(app.guideDoor) : null);
+  const activeGuideStep = $derived(
+    activeGuide
+      ? activeGuide.steps[Math.max(0, Math.min(app.guideStepIdx, activeGuide.steps.length - 1))]
+      : null
   );
+
+  function removePhraseFromPrompt(text: string, phrase: string): string {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return text
+      .replace(new RegExp(`(?:^|[,;]\\s*)${escaped}(?=\\s*[,;.]|$)`, 'i'), '')
+      .replace(/^\s*[,;]\s*/, '')
+      .replace(/\s*[,;]\s*$/, '')
+      .replace(/\s*[,;]\s*([,;])/g, '$1')
+      .trim();
+  }
+
+  function pickGuideOption(opt: GuideOption) {
+    if (!activeGuideStep) return;
+    const composerLower = app.composer.toLowerCase();
+    const alreadyChosen = composerLower.includes(opt.phrase.toLowerCase());
+
+    // Garantiza máximo 1 opción por pregunta: limpia cualquier opción previa del mismo paso
+    let nextText = app.composer;
+    for (const candidate of activeGuideStep.options) {
+      if (nextText.toLowerCase().includes(candidate.phrase.toLowerCase())) {
+        nextText = removePhraseFromPrompt(nextText, candidate.phrase);
+      }
+    }
+
+    if (alreadyChosen) {
+      // Si volvió a pulsar la misma opción, la desmarca sin avanzar
+      app.composer = nextText;
+      textarea?.focus();
+      return;
+    }
+
+    app.composer = appendHintToPrompt(nextText, opt.phrase);
+    if (opt.brief) {
+      app.brief = { ...app.brief, ...opt.brief };
+    }
+    if (activeGuide && app.guideStepIdx < activeGuide.steps.length - 1) {
+      app.guideStepIdx += 1;
+    }
+    textarea?.focus();
+  }
+
+  const hints = $derived<ComposerHint[]>(
+    streaming || mismatch || activeGuideStep
+      ? []
+      : aiHints.length
+        ? aiHints
+        : missingPromptHints(app.composer, activeGoal)
+  );
+  const activeHint = $derived(hints.find((h) => h.id === openHintId) ?? null);
+
+  $effect(() => {
+    if (openHintId && !hints.some((h) => h.id === openHintId)) {
+      openHintId = null;
+    }
+  });
+
+  function pickHintOption(snippet: string) {
+    app.composer = appendHintToPrompt(app.composer, snippet);
+    openHintId = null;
+    textarea?.focus();
+  }
+
+  const placeholder = 'Escribe aquí tu consulta…';
   function submit() {
     if (!canSend) return;
     if (mismatch) {
       speciesCta?.focus();
       return;
+    }
+    if (app.guideDoor) {
+      app.guideDoor = null;
+      app.guideStepIdx = 0;
     }
     send();
   }
@@ -196,15 +319,10 @@
       </div>
     {/if}
 
-    {#if !mismatch && (fork || children.length)}
+    {#if !mismatch && fork}
       <div class="fork-note" role="status">
-        {#if fork}
-          <strong><GitFork size={14} /> Nueva línea desde «{fork.title}»</strong>
-          <span>La respuesta original no cambia. Al generar, esta consulta queda como una línea aparte.</span>
-        {:else}
-          <strong><GitFork size={14} /> Estás en una respuesta anterior.</strong>
-          <span>Lo que generes aquí abre una línea nueva; las demás se conservan.</span>
-        {/if}
+        <strong><GitFork size={14} /> Nueva línea desde «{fork.title}»</strong>
+        <span>La respuesta original no cambia. Al generar, esta consulta queda como una línea aparte.</span>
       </div>
     {/if}
 
@@ -234,6 +352,61 @@
       onkeydown={onKey}
     ></textarea>
 
+    {#if activeGuideStep}
+      <div class="live-hints" role="region" aria-label={`Opciones para ${activeGuideStep.question}`}>
+        <div class="live-hints-row">
+          {#each activeGuideStep.options as opt (opt.id)}
+            {@const chosen = app.composer.toLowerCase().includes(opt.phrase.toLowerCase())}
+            <button
+              type="button"
+              class="live-hint-chip"
+              class:on={chosen}
+              aria-pressed={chosen}
+              onclick={() => pickGuideOption(opt)}
+            >
+              <Plus size={12} /> {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else if hints.length}
+      <div class="live-hints" role="region" aria-label="Datos sugeridos para precisar tu consulta">
+        <div class="live-hints-row">
+          <span class="live-hints-label">Precisa con:</span>
+          {#each hints as hint (hint.id)}
+            <button
+              type="button"
+              class="live-hint-chip"
+              class:on={openHintId === hint.id}
+              aria-expanded={openHintId === hint.id}
+              onclick={() => (openHintId = openHintId === hint.id ? null : hint.id)}
+            >
+              <Plus size={12} /> {hint.label}
+            </button>
+          {/each}
+        </div>
+        {#if activeHint}
+          <div class="live-hints-opts" role="group" aria-label={`Opciones de ${activeHint.label}`}>
+            {#if activeHint.question && activeHint.question !== activeHint.label}
+              <span class="live-hints-q">{activeHint.question}</span>
+            {/if}
+            {#if activeHint.why}
+              <span class="live-hints-why">{activeHint.why}</span>
+            {/if}
+            {#each activeHint.options as opt (opt.label)}
+              <button
+                type="button"
+                class="live-hint-opt"
+                onclick={() => pickHintOption(opt.snippet)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
     <div class="composer-foot">
       {#if charCount > 3000}
         <span class="composer-hint" class:over={overLimit}>
@@ -241,25 +414,27 @@
         </span>
       {/if}
       <div class="composer-actions">
-        <div class="registry-wrap">
-          <span class="registry-label">Tono:</span>
-          <div class="registry" role="group" aria-label="Tono de la respuesta">
-            {#each [
-              { id: 'llano', label: 'Simple' },
-              { id: 'divulgativo', label: 'Normal' },
-              { id: 'experto', label: 'Técnico' }
-            ] as opt (opt.id)}
-              <button
-                type="button"
-                class:on={app.registry === opt.id}
-                aria-pressed={app.registry === opt.id}
-                onclick={() => (app.registry = opt.id as typeof app.registry)}
-              >
-                {opt.label}
-              </button>
-            {/each}
+        {#if SHOW_TONE_SELECTOR}
+          <div class="registry-wrap">
+            <span class="registry-label">Tono:</span>
+            <div class="registry" role="group" aria-label="Tono de la respuesta">
+              {#each [
+                { id: 'llano', label: 'Simple' },
+                { id: 'divulgativo', label: 'Normal' },
+                { id: 'experto', label: 'Técnico' }
+              ] as opt (opt.id)}
+                <button
+                  type="button"
+                  class:on={app.registry === opt.id}
+                  aria-pressed={app.registry === opt.id}
+                  onclick={() => (app.registry = opt.id as typeof app.registry)}
+                >
+                  {opt.label}
+                </button>
+              {/each}
+            </div>
           </div>
-        </div>
+        {/if}
         <input
           bind:this={fileInput}
           type="file"
@@ -314,5 +489,81 @@
     border-color: var(--moss);
     border-style: dashed;
     background: color-mix(in srgb, var(--moss-soft) 45%, var(--panel));
+  }
+  .live-hints {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0 4px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    animation: rise 150ms var(--ease);
+  }
+  .live-hints-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .live-hints-label {
+    font-size: var(--text-xs);
+    color: var(--muted);
+    margin-right: 2px;
+  }
+  .live-hint-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .live-hint-chip:hover,
+  .live-hint-chip.on {
+    border-color: var(--moss);
+    background: var(--moss-soft);
+    color: var(--moss-dark);
+  }
+  .live-hints-opts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    animation: rise 130ms var(--ease);
+  }
+  .live-hints-q {
+    flex: 1 1 100%;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 1px;
+  }
+  .live-hints-why {
+    flex: 1 1 100%;
+    font-size: var(--text-xs);
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .live-hint-opt {
+    padding: 5px 11px;
+    border: 1px solid color-mix(in srgb, var(--moss) 32%, transparent);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .live-hint-opt:hover {
+    background: var(--moss-soft);
+    border-color: var(--moss);
+    color: var(--moss-dark);
   }
 </style>

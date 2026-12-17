@@ -184,12 +184,6 @@ export function openMap() {
   app.ledgerOpen = false;
 }
 
-export function openSearch() {
-  app.searchOpen = true;
-  app.mapOpen = false;
-  app.ledgerOpen = false;
-}
-
 export function openLedger(tab: "lamina" | "heredado" = "lamina") {
   app.ledgerTab = tab;
   app.ledgerLimit = 30;

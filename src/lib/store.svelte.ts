@@ -14,7 +14,6 @@ export {
   openLedger,
   openMap,
   openNode,
-  openSearch,
   ownCards,
   ownerOfCard,
   sessionOfNode,

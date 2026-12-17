@@ -398,7 +398,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 140px;
+  max-height: 220px;
   overflow-y: auto;
 }
 
@@ -415,7 +415,7 @@
   font-size: 12px;
 }
 
-.top-actions .btn.gaze-recording {
+.panel-tools .btn.gaze-recording {
   border-color: color-mix(in srgb, #c83e37 55%, transparent);
   color: #9e2721;
   background: color-mix(in srgb, #c83e37 10%, transparent);
@@ -473,8 +473,282 @@
   background: rgba(21, 128, 61, 0.9);
 }
 
+/* Estela de recorrido (scanpath) durante reproducción */
+.gaze-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.gaze-trail-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--moss-dark) 78%, transparent);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 5 4;
+}
+
+.gaze-trail-dot {
+  fill: var(--moss-dark);
+}
+
+.gaze-dot.replay-mode {
+  transition: left 25ms linear, top 25ms linear;
+  border-color: color-mix(in srgb, #c83e37 82%, transparent);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, #f97316 36%, transparent) 0%,
+    color-mix(in srgb, #c83e37 14%, transparent) 62%,
+    transparent 100%
+  );
+}
+
+.gaze-dot.replay-mode .gaze-dot-core {
+  background: #c83e37;
+}
+
+/* Barra flotante de reproducción con línea de tiempo y checkpoints */
+.gaze-replay-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 54;
+  width: min(920px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.gaze-replay-top,
+.gaze-replay-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gaze-replay-title,
+.gaze-replay-toggles,
+.gaze-transport,
+.gaze-cp-controls,
+.gaze-saved-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gaze-replay-badge {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #c83e37 14%, transparent);
+  color: #9e2721;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gaze-replay-select {
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  max-width: 220px;
+}
+
+.gaze-window-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #f97316 14%, transparent);
+  color: #9a3412;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.gaze-timeline-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.gaze-time-mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 40px;
+  text-align: center;
+}
+
+.gaze-timeline-track {
+  position: relative;
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+
+.gaze-timeline-window {
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  transform: translateY(-50%);
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.35), rgba(220, 38, 38, 0.55));
+  pointer-events: none;
+  z-index: 1;
+}
+
+.gaze-timeline-slider {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--moss-dark);
+  cursor: pointer;
+}
+
+.gaze-cp-marker {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1.5px solid #fff;
+  background: #d97706;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.gaze-cp-marker:hover {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+
+.gaze-cp-marker.active {
+  background: #c83e37;
+  height: 22px;
+}
+
+.gaze-speed-group {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+
+.gaze-speed-btn {
+  padding: 3px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gaze-speed-btn.active {
+  background: var(--moss-dark);
+  color: #fff;
+  font-weight: 600;
+}
+
+.gaze-cp-input {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: 12px;
+  width: 190px;
+}
+
+.gaze-cp-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  max-height: 76px;
+  overflow-y: auto;
+}
+
+.gaze-cp-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.gaze-cp-chip.active {
+  border-color: color-mix(in srgb, #c83e37 55%, transparent);
+  background: color-mix(in srgb, #f97316 14%, transparent);
+}
+
+.gaze-cp-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gaze-cp-jump small {
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.gaze-cp-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px 3px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gaze-cp-del:hover {
+  color: #c83e37;
+}
+
 @media (max-width: 640px) {
   .gaze-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gaze-cp-input {
+    width: 140px;
   }
 }

@@ -149,10 +149,20 @@ export interface GazeSessionReport {
   samples: GazeSample[];
 }
 
+export type GazeFileSource = 'study' | 'saved';
+
 export interface SavedGazeFile {
   filename: string;
   sizeBytes: number;
   createdAt: string;
+  source?: GazeFileSource;
+}
+
+export interface ReplayCheckpoint {
+  id: string;
+  /** Timestamp en ms dentro de la sesión */
+  t: number;
+  label: string;
 }
 
 export function formatGazeFilename(date: Date = new Date()): string {

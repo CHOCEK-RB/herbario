@@ -303,8 +303,8 @@
           <p class="eyebrow">
             Linaje · {nodes.length} consultas · {roots.length} {roots.length === 1 ? 'raíz' : 'raíces'}{#if q} · {matches.length} coincidencias{/if}
           </p>
-          <h2 id="tree-title">Árbol de respuestas</h2>
-          <p class="tree-subtitle">Cada respuesta abre una rama. Explora el linaje y vuelve a cualquier decisión.</p>
+          <h2 id="tree-title">Buscar y explorar respuestas</h2>
+          <p class="tree-subtitle">Filtra por planta o tema, y abre cualquier respuesta desde su linaje.</p>
         </div>
         <button class="icon-btn" aria-label="Cerrar árbol" onclick={close}><X size={18} /></button>
       </header>

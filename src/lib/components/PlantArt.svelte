@@ -1,125 +1,161 @@
 <script lang="ts">
   import type { PlantArt } from '#lib/types';
 
-  let { art, color }: { art: PlantArt; color: string } = $props();
+  let { art, color, bare = false }: { art: PlantArt; color: string; bare?: boolean } = $props();
 </script>
 
-<svg viewBox="0 0 200 130" aria-hidden="true" focusable="false">
-  <rect width="200" height="130" rx="10" fill="#f6e8d1" />
-  <circle cx="160" cy="20" r="46" fill="#e2e9d4" opacity=".85" />
-  <ellipse cx="100" cy="119" rx="46" ry="6" fill="#202a24" opacity=".09" />
+<svg viewBox="0 0 200 156" aria-hidden="true" focusable="false">
+  {#if !bare}
+    <rect width="200" height="156" rx="8" fill="#f7eedc" stroke="#b59a74" stroke-width="1" />
+    <circle cx="154" cy="30" r="32" fill="#e1ead6" opacity="0.7" />
+  {/if}
+
+  <!-- Sombra suave de aguada bajo la maceta -->
+  <ellipse cx="100" cy="144" rx="42" ry="4.5" fill="#3d2c1e" opacity="0.12" />
 
   {#if art === 'upright'}
-    <g fill={color}>
-      <path d="M97 101 C86 80 84 52 92 30 C100 50 100 80 100 101 Z" />
-      <path d="M103 101 C114 78 116 50 108 28 C100 48 100 78 100 101 Z" fill="#1f3a2a" opacity=".18" />
-      <path d="M88 101 C76 84 68 64 70 46 C82 62 88 82 93 101 Z" fill="#1f3a2a" opacity=".12" />
-      <path d="M112 101 C124 82 132 62 130 44 C118 62 112 82 107 101 Z" />
+    <!-- Lengua de suegra: grabado fino con bandas horizontales suaves -->
+    <g stroke="#3d2c1e" stroke-width="0.95" stroke-linejoin="round">
+      <path d="M84 114 C72 88 64 58 68 34 C82 54 90 84 94 114 Z" fill="#5e7f4e" opacity="0.86" />
+      <path d="M116 114 C128 86 136 56 132 32 C118 52 110 82 106 114 Z" fill="#4f6e49" opacity="0.86" />
+      <path d="M92 114 C86 80 86 42 96 14 C106 42 106 80 104 114 Z" fill={color || '#6d8f58'} opacity="0.88" />
+      <path d="M102 114 C112 82 118 48 112 22 C100 48 98 82 98 114 Z" fill="#82a169" opacity="0.86" />
     </g>
-    <g stroke="#f4ecd2" stroke-width="1.1" opacity=".32" fill="none">
-      <path d="M95 96 C94 76 93 54 94 38" />
-      <path d="M106 96 C107 76 108 54 107 38" />
+    <g stroke="#f4eedb" stroke-width="1" stroke-linecap="round" fill="none" opacity="0.7">
+      <path d="M90 50 Q96 46 102 50 M89 68 Q96 64 103 68 M90 86 Q96 82 103 86" />
+      <path d="M104 58 Q110 54 114 58 M102 76 Q108 72 113 76" />
+      <path d="M72 64 Q77 60 82 64 M75 82 Q81 78 86 82" />
     </g>
   {:else if art === 'stems'}
-    <g stroke={color} stroke-width="2.4" fill="none" stroke-linecap="round">
-      <path d="M100 101 C98 84 96 64 92 44" />
-      <path d="M100 101 C104 82 108 62 112 42" />
-      <path d="M100 101 C94 86 86 70 78 58" />
+    <!-- Zamioculcas: tallos finos en tinta sepia con foliolos en aguada -->
+    <g stroke="#3d2c1e" stroke-width="1.25" fill="none" stroke-linecap="round">
+      <path d="M96 114 C92 88 86 58 76 30" />
+      <path d="M100 114 C102 84 106 54 114 24" />
+      <path d="M106 114 C116 90 126 68 136 48" />
+      <path d="M92 114 C82 94 70 76 58 60" />
     </g>
-    <g fill={color}>
-      <ellipse cx="92" cy="46" rx="9" ry="5" transform="rotate(-28 92 46)" />
-      <ellipse cx="88" cy="56" rx="9" ry="5" transform="rotate(28 88 56)" fill="#1f3a2a" opacity=".16" />
-      <ellipse cx="112" cy="44" rx="9" ry="5" transform="rotate(28 112 44)" />
-      <ellipse cx="116" cy="54" rx="9" ry="5" transform="rotate(-28 116 54)" fill="#1f3a2a" opacity=".16" />
-      <ellipse cx="78" cy="60" rx="8" ry="4.5" transform="rotate(-20 78 60)" />
-      <ellipse cx="74" cy="70" rx="8" ry="4.5" transform="rotate(20 74 70)" fill="#1f3a2a" opacity=".16" />
+    <g stroke="#3d2c1e" stroke-width="0.85">
+      <ellipse cx="76" cy="30" rx="10" ry="5" transform="rotate(-32 76 30)" fill="#6d8f58" opacity="0.88" />
+      <ellipse cx="86" cy="44" rx="10" ry="5" transform="rotate(24 86 44)" fill="#5e7f4e" opacity="0.88" />
+      <ellipse cx="75" cy="56" rx="10" ry="5" transform="rotate(-26 75 56)" fill="#7c9c64" opacity="0.88" />
+      <ellipse cx="89" cy="68" rx="9" ry="4.6" transform="rotate(22 89 68)" fill="#5e7f4e" opacity="0.88" />
+
+      <ellipse cx="114" cy="24" rx="10" ry="5" transform="rotate(28 114 24)" fill="#7c9c64" opacity="0.88" />
+      <ellipse cx="104" cy="40" rx="10" ry="5" transform="rotate(-24 104 40)" fill="#5e7f4e" opacity="0.88" />
+      <ellipse cx="115" cy="52" rx="10" ry="5" transform="rotate(26 115 52)" fill="#6d8f58" opacity="0.88" />
+      <ellipse cx="104" cy="66" rx="9" ry="4.6" transform="rotate(-22 104 66)" fill="#7c9c64" opacity="0.88" />
+
+      <ellipse cx="136" cy="48" rx="9" ry="4.6" transform="rotate(20 136 48)" fill="#6d8f58" opacity="0.88" />
+      <ellipse cx="126" cy="64" rx="8.5" ry="4.5" transform="rotate(-26 126 64)" fill="#5e7f4e" opacity="0.88" />
+      <ellipse cx="58" cy="60" rx="9" ry="4.6" transform="rotate(-20 58 60)" fill="#7c9c64" opacity="0.88" />
+      <ellipse cx="70" cy="76" rx="8.5" ry="4.5" transform="rotate(24 70 76)" fill="#5e7f4e" opacity="0.88" />
     </g>
   {:else if art === 'rosette'}
-    <g fill={color}>
-      <path d="M100 102 C70 96 58 74 62 52 C84 62 96 80 100 102 Z" />
-      <path d="M100 102 C130 96 142 74 138 52 C116 62 104 80 100 102 Z" fill="#1f3a2a" opacity=".16" />
-      <path d="M100 102 C78 88 72 62 82 42 C94 62 98 84 100 102 Z" />
-      <path d="M100 102 C122 88 128 62 118 42 C106 62 102 84 100 102 Z" fill="#1f3a2a" opacity=".12" />
-      <path d="M100 102 C94 78 96 52 100 34 C104 52 106 78 100 102 Z" />
+    <g stroke="#3d2c1e" stroke-width="0.95" stroke-linejoin="round">
+      <path d="M100 114 C64 108 46 84 52 56 C78 68 94 88 100 114 Z" fill="#688856" opacity="0.86" />
+      <path d="M100 114 C136 108 154 84 148 56 C122 68 106 88 100 114 Z" fill="#5a7a4a" opacity="0.86" />
+      <path d="M100 114 C74 96 66 64 78 38 C94 60 98 88 100 114 Z" fill="#7c9c64" opacity="0.88" />
+      <path d="M100 114 C126 96 134 64 122 38 C106 60 102 88 100 114 Z" fill="#6d8f58" opacity="0.88" />
+      <path d="M100 114 C90 84 92 50 100 24 C108 50 110 84 100 114 Z" fill="#8ea874" opacity="0.88" />
     </g>
-    <g stroke="#f1ead1" stroke-width="1" opacity=".28" fill="none">
-      <path d="M100 98 C90 80 78 66 67 58" />
-      <path d="M100 98 C110 80 122 66 133 58" />
-      <path d="M100 98 V42" />
+    <g stroke="#3d2c1e" stroke-width="0.6" fill="none" opacity="0.55">
+      <path d="M100 106 V34" />
+      <path d="M100 108 C88 88 74 72 60 62" />
+      <path d="M100 108 C112 88 126 72 140 62" />
     </g>
   {:else if art === 'trailing'}
-    <g fill={color}>
-      <ellipse cx="86" cy="88" rx="8" ry="5.5" transform="rotate(-30 86 88)" />
-      <ellipse cx="66" cy="80" rx="8" ry="5.5" transform="rotate(-20 66 80)" fill="#1f3a2a" opacity=".14" />
-      <ellipse cx="52" cy="70" rx="8" ry="5.5" transform="rotate(-15 52 70)" />
-      <ellipse cx="124" cy="86" rx="8" ry="5.5" transform="rotate(30 124 86)" />
-      <ellipse cx="140" cy="77" rx="8" ry="5.5" transform="rotate(20 140 77)" fill="#1f3a2a" opacity=".14" />
-      <ellipse cx="149" cy="66" rx="8" ry="5.5" transform="rotate(15 149 66)" />
-      <ellipse cx="94" cy="74" rx="7" ry="5" transform="rotate(-12 94 74)" />
-      <ellipse cx="96" cy="60" rx="7" ry="5" transform="rotate(10 96 60)" fill="#1f3a2a" opacity=".14" />
+    <g stroke="#3d2c1e" stroke-width="0.9">
+      <path d="M100 108 C92 84 96 62 90 42" stroke-width="1.2" fill="none" />
+      <path d="M88 108 C70 92 54 86 42 66" stroke-width="1.2" fill="none" />
+      <path d="M112 108 C130 92 146 84 156 64" stroke-width="1.2" fill="none" />
+      <ellipse cx="90" cy="44" rx="9.5" ry="6" transform="rotate(-12 90 44)" fill="#7c9c64" opacity="0.88" />
+      <ellipse cx="98" cy="64" rx="9.5" ry="6" transform="rotate(14 98 64)" fill="#688856" opacity="0.88" />
+      <ellipse cx="64" cy="84" rx="9.5" ry="6" transform="rotate(-24 64 84)" fill="#7c9c64" opacity="0.88" />
+      <ellipse cx="44" cy="66" rx="9" ry="5.5" transform="rotate(-18 44 66)" fill="#5e7f4e" opacity="0.88" />
+      <ellipse cx="134" cy="84" rx="9.5" ry="6" transform="rotate(24 134 84)" fill="#688856" opacity="0.88" />
+      <ellipse cx="154" cy="64" rx="9" ry="5.5" transform="rotate(16 154 64)" fill="#7c9c64" opacity="0.88" />
     </g>
   {:else if art === 'cactus'}
-    <g fill={color} stroke={color} stroke-linecap="round">
-      <rect x="88" y="46" width="24" height="58" rx="12" stroke-width="0" />
-      <path d="M88 82 H78 a7 7 0 0 1 -7 -7 V64" fill="none" stroke-width="11" />
-      <path d="M112 76 h8 a7 7 0 0 0 7 -7 V56" fill="none" stroke-width="10" />
+    <g stroke="#3d2c1e" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M84 86 H74 a9 9 0 0 1 -9 -9 V60 a7 7 0 0 1 14 0 V74 H84 Z" fill="#688856" opacity="0.88" />
+      <path d="M116 78 H126 a9 9 0 0 0 9 -9 V52 a7 7 0 0 0 -14 0 V66 H116 Z" fill="#5e7f4e" opacity="0.88" />
+      <rect x="84" y="38" width="32" height="78" rx="16" fill="#76965d" opacity="0.88" />
     </g>
-    <g stroke="#f2ead2" stroke-width="1" opacity=".45" stroke-linecap="round">
-      <path d="M93 58 l-3 -4" /><path d="M107 64 l3 -4" /><path d="M94 72 l-3 -4" />
-      <path d="M106 84 l3 -4" /><path d="M94 90 l-3 -4" /><path d="M107 96 l3 -4" />
-      <path d="M73 70 l-4 -2" /><path d="M126 66 l4 -2" />
+    <g stroke="#3d2c1e" stroke-width="0.65" opacity="0.55" fill="none">
+      <line x1="94" y1="42" x2="94" y2="112" />
+      <line x1="106" y1="42" x2="106" y2="112" />
     </g>
-    <circle cx="100" cy="43" r="4.5" fill="#d9a05b" />
+    <g transform="translate(100 34)" stroke="#3d2c1e" stroke-width="0.8">
+      <circle cx="-4.5" cy="0" r="3.6" fill="#ebd07a" />
+      <circle cx="4.5" cy="0" r="3.6" fill="#ebd07a" />
+      <circle cx="0" cy="-3.8" r="3.6" fill="#dfa94f" />
+      <circle cx="0" cy="1" r="2" fill="#a8502e" stroke="none" />
+    </g>
   {:else if art === 'fern'}
-    <g fill={color}>
-      <path d="M100 101 C92 80 72 64 50 60 C64 80 84 96 100 101 Z" />
-      <path d="M100 101 C108 80 128 64 150 60 C136 80 116 96 100 101 Z" fill="#1f3a2a" opacity=".14" />
-      <path d="M100 101 C88 76 70 54 46 42 C62 66 84 92 100 101 Z" />
-      <path d="M100 101 C112 76 130 54 154 42 C138 66 116 92 100 101 Z" fill="#1f3a2a" opacity=".1" />
-      <path d="M100 101 C96 76 96 54 100 34 C104 54 104 76 100 101 Z" />
+    <g stroke="#3d2c1e" stroke-width="0.9" stroke-linejoin="round">
+      <path d="M100 114 C86 88 64 70 40 66 C56 88 80 106 100 114 Z" fill="#688856" opacity="0.86" />
+      <path d="M100 114 C114 88 136 70 160 66 C144 88 120 106 100 114 Z" fill="#5a7a4a" opacity="0.86" />
+      <path d="M100 114 C84 82 64 56 42 38 C60 66 84 96 100 114 Z" fill="#7c9c64" opacity="0.88" />
+      <path d="M100 114 C116 82 136 56 158 38 C140 66 116 96 100 114 Z" fill="#6d8f58" opacity="0.88" />
+      <path d="M100 114 C94 82 94 52 100 22 C106 52 106 82 100 114 Z" fill="#82a169" opacity="0.88" />
     </g>
-    <g stroke="#f1ead1" stroke-width="1" opacity=".24" fill="none">
-      <path d="M100 98 L56 63" /><path d="M100 98 L144 63" />
-      <path d="M100 98 L52 48" /><path d="M100 98 L148 48" /><path d="M100 98 V40" />
+    <g stroke="#3d2c1e" stroke-width="0.65" fill="none" opacity="0.6">
+      <path d="M100 110 L48 69 M100 110 L152 69 M100 110 L48 44 M100 110 L152 44 M100 110 V30" />
     </g>
   {:else if art === 'orchid'}
-    <g fill={color}>
-      <ellipse cx="86" cy="98" rx="17" ry="8" transform="rotate(-16 86 98)" />
-      <ellipse cx="114" cy="98" rx="17" ry="8" transform="rotate(16 114 98)" fill="#1f3a2a" opacity=".12" />
+    <g stroke="#3d2c1e" stroke-width="0.95">
+      <ellipse cx="82" cy="108" rx="22" ry="8.5" transform="rotate(-14 82 108)" fill="#5e7f4e" opacity="0.88" />
+      <ellipse cx="118" cy="108" rx="22" ry="8.5" transform="rotate(14 118 108)" fill="#6d8f58" opacity="0.88" />
     </g>
-    <path d="M100 98 C92 78 96 54 108 40" stroke="#5f7a4a" stroke-width="2" fill="none" />
-    <g fill="#d98ca0">
-      <circle cx="108" cy="30" r="4.5" /><circle cx="115" cy="35" r="4.5" />
-      <circle cx="113" cy="43" r="4.5" /><circle cx="103" cy="43" r="4.5" />
-      <circle cx="101" cy="35" r="4.5" />
-      <circle cx="97" cy="55" r="3.4" /><circle cx="102" cy="60" r="3.4" />
-      <circle cx="100" cy="66" r="3" /><circle cx="96" cy="61" r="3.4" />
+    <path d="M100 108 C90 80 94 48 112 30" stroke="#3d2c1e" stroke-width="1.35" fill="none" stroke-linecap="round" />
+    <g transform="translate(114 30)" stroke="#3d2c1e" stroke-width="0.8">
+      <circle cx="0" cy="-7.5" r="5.5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="7.5" cy="-2" r="5.5" fill="#ecc0c9" opacity="0.9" />
+      <circle cx="4.8" cy="6.8" r="5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="-4.8" cy="6.8" r="5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="-7.5" cy="-2" r="5.5" fill="#ecc0c9" opacity="0.9" />
+      <circle cx="0" cy="1" r="3" fill="#ebd07a" />
     </g>
-    <circle cx="108" cy="37" r="2" fill="#e0b06a" />
-    <circle cx="99" cy="59" r="1.6" fill="#e0b06a" />
+    <g transform="translate(97 56) scale(0.75)" stroke="#3d2c1e" stroke-width="0.85">
+      <circle cx="0" cy="-7.5" r="5.5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="7.5" cy="-2" r="5.5" fill="#ecc0c9" opacity="0.9" />
+      <circle cx="4.8" cy="6.8" r="5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="-4.8" cy="6.8" r="5" fill="#e2a8b4" opacity="0.9" />
+      <circle cx="-7.5" cy="-2" r="5.5" fill="#ecc0c9" opacity="0.9" />
+      <circle cx="0" cy="1" r="3" fill="#ebd07a" />
+    </g>
   {:else}
-    <g fill={color}>
-      <path d="M100 101 C90 78 74 58 54 48 C64 72 82 94 100 101 Z" />
-      <path d="M100 101 C110 78 126 58 146 48 C136 72 118 94 100 101 Z" fill="#1f3a2a" opacity=".15" />
-      <path d="M100 101 C84 84 64 74 44 74 C60 88 82 98 100 101 Z" />
-      <path d="M100 101 C116 84 136 74 156 74 C140 88 118 98 100 101 Z" fill="#1f3a2a" opacity=".12" />
-      <path d="M100 101 C94 76 96 54 100 38 C104 54 106 76 100 101 Z" />
+    <!-- Aspidistra / palma -->
+    <g stroke="#3d2c1e" stroke-width="0.95" stroke-linejoin="round">
+      <path d="M100 114 C86 86 68 62 46 48 C58 76 78 102 100 114 Z" fill="#4f6e49" opacity="0.86" />
+      <path d="M100 114 C114 86 132 62 154 48 C142 76 122 102 100 114 Z" fill="#5e7f4e" opacity="0.88" />
+      <path d="M100 114 C80 94 58 82 36 80 C56 96 80 108 100 114 Z" fill="#688856" opacity="0.86" />
+      <path d="M100 114 C120 94 142 82 164 80 C144 96 120 108 100 114 Z" fill="#567648" opacity="0.86" />
+      <path d="M100 114 C92 80 94 50 100 26 C106 50 108 80 100 114 Z" fill="#76965d" opacity="0.88" />
     </g>
-    <g stroke="#f1ead1" stroke-width="1" opacity=".26" fill="none">
-      <path d="M100 98 L58 52" /><path d="M100 98 L142 52" />
-      <path d="M100 98 L48 76" /><path d="M100 98 L152 76" /><path d="M100 98 V42" />
+    <g stroke="#3d2c1e" stroke-width="0.65" fill="none" opacity="0.6">
+      <path d="M100 110 L52 54 M100 110 L148 54 M100 110 L44 82 M100 110 L156 82 M100 110 V34" />
     </g>
   {/if}
 
-  <path d="M78 101 H122 L117 125 Q116 128 112 128 H88 Q84 128 83 125 Z" fill="#b98a5e" />
-  <rect x="74" y="96" width="52" height="8" rx="3" fill="#c99a6a" />
-  <ellipse cx="100" cy="100" rx="20" ry="3" fill="#5b4632" opacity=".55" />
+  <!-- Tierra asomando -->
+  <ellipse cx="100" cy="112" rx="24" ry="4.5" fill="#6b4a30" opacity="0.85" stroke="#3d2c1e" stroke-width="0.85" />
+
+  <!-- Maceta de barro en tinta fina y aguada terracota -->
+  <g stroke="#3d2c1e" stroke-width="1.05" stroke-linejoin="round">
+    <path d="M74 114 H126 L120 142 Q119 146 114 146 H86 Q81 146 80 142 Z" fill="#c77a52" opacity="0.85" />
+    <path d="M106 114 H126 L120 142 Q119 146 114 146 H104 Z" fill="#9e5633" opacity="0.28" stroke="none" />
+    <path d="M74 114 H126 L120 142 Q119 146 114 146 H86 Q81 146 80 142 Z" fill="none" />
+    <rect x="69" y="106" width="62" height="9.5" rx="3" fill="#d6946e" opacity="0.9" />
+    <line x1="78" y1="126" x2="122" y2="126" stroke="#3d2c1e" stroke-width="0.7" stroke-dasharray="2.5 2.5" opacity="0.55" />
+  </g>
 
   {#if art === 'trailing'}
-    <g stroke={color} stroke-width="2.2" fill="none" stroke-linecap="round">
-      <path d="M92 101 C80 88 60 86 47 70" />
-      <path d="M108 101 C120 86 138 84 150 66" />
-      <path d="M100 101 C96 84 100 70 92 54" />
+    <g stroke="#3d2c1e" stroke-width="0.85">
+      <path d="M84 112 C74 124 68 134 62 142" stroke-width="1.15" fill="none" stroke-linecap="round" />
+      <ellipse cx="64" cy="138" rx="7.5" ry="4.5" transform="rotate(-28 64 138)" fill="#7c9c64" opacity="0.88" />
+      <path d="M116 112 C126 122 132 130 138 138" stroke-width="1.15" fill="none" stroke-linecap="round" />
+      <ellipse cx="136" cy="134" rx="7.5" ry="4.5" transform="rotate(28 136 134)" fill="#688856" opacity="0.88" />
     </g>
   {/if}
 </svg>

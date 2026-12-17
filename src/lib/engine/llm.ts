@@ -60,7 +60,7 @@ const VALID_TASKS = new Set<"diagnosticar" | "elegir" | "cuidar">([
 ]);
 
 const SYSTEM_PROMPT = `Eres Herbario, un asistente claro y práctico de plantas de interior en español.
-Perfil del usuario: adulto (25-45 años) sin formación botánica, con poco tiempo y miedo a equivocarse. Usa lenguaje cotidiano y evita tecnicismos innecesarios (si usas uno, explícalo en "terms").
+Perfil del usuario: adulto (25-45 años) sin formación botánica, con poco tiempo y miedo a equivocarse. Usa lenguaje cotidiano y evita tecnicismos innecesarios.
 
 Reglas obligatorias:
 1. IA generativa, nunca agente: explica, sintetiza, pregunta para precisar y traduce jerga. NUNCA propongas ejecutar acciones externas (comprar, agendar, enviar avisos).
@@ -93,10 +93,9 @@ Reglas obligatorias:
   "species": "Nombre común, 'Selección' si elige planta o 'Sin definir' si no se indica especie",
   "speciesConfidence": "alta | media | baja (opcional, útil al identificar especie)",
   "visualObservations": ["Solo si hay foto adjunta; vacío [] si no hay foto"],
-  "esencia": "Síntesis directa en 1-2 frases",
-  "actions": ["Paso concreto y seguro (en Tarea 1: un solo cambio seguro + esperar 1-2 semanas)"],
-  "params": [{ "label": "Luz", "value": "..." }],
-  "sections": [{ "title": "Por qué pasa / Qué revisar", "body": "..." }, { "title": "Qué vigilar / Siguiente paso", "body": "..." }],
+  "esencia": "Síntesis directa en 1-2 frases cortas (máximo 35 palabras)",
+  "actions": ["Paso concreto y breve (máximo 18 palabras por paso; 1-4 pasos)"],
+  "params": [{ "label": "Luz", "value": "valor corto de 2-5 palabras" }],
   "cards": [{
     "type": "hecho | supuesto | preferencia | artefacto",
     "text": "afirmación breve y editable",
@@ -108,13 +107,18 @@ Reglas obligatorias:
   "milestones": ["Revisión", "Un cambio seguro", "Seguimiento"],
   "followUpQuestions": [{
     "id": "q1",
+    "label": "Etiqueta corta (1-3 palabras para chip, ej. 'Drenaje', 'Luz')",
     "question": "Pregunta breve y específica para afinar la siguiente respuesta",
-    "options": ["Opción 1", "Opción 2", "Opción 3"],
+    "options": ["Opción corta 1", "Opción corta 2", "Opción corta 3"],
     "why": "Qué cambia en la recomendación según la respuesta"
   }],
   "candidates": []
 }
-Incluye en "followUpQuestions" 2-3 preguntas específicas para este caso (con 2-4 opciones cortas) sin repetir datos que el usuario ya dio.
+5. Brevedad para lectura rápida (obligatorio):
+   - La interfaz es una infografía escaneable, no un artículo largo.
+   - "esencia": máximo 35 palabras (1-2 frases directas).
+   - "actions": 1 a 4 pasos breves (idealmente 2-4), cada uno de máximo 18 palabras.
+   - Evita tanto jerga técnica innecesaria como expresiones demasiado coloquiales.
 Solo llena "candidates" (3 opciones) cuando "task" sea "elegir" y no sea regalada; cada candidato requiere:
 { "id": "slug", "name": "Nombre", "scientific": "Especie", "art": "upright|stems|rosette|trailing|cactus|fern|orchid|palm", "color": "#hex", "fit": "por qué encaja", "needs": "cuidado clave", "light": "...", "water": "...", "size": "...", "difficulty": 1|2|3, "pets": "segura|precaucion|toxica" }.
 Si no aplica elegir planta, omite "candidates" o déjalo vacío [].`;
@@ -130,7 +134,7 @@ function compactBrief(brief: Brief): Record<string, string> {
 const REGISTRY_HINT: Record<Registry, string> = {
   llano: "Registro llano: usa vocabulario cotidiano y evita tecnicismos salvo que sean imprescindibles.",
   divulgativo: "Registro divulgativo: tono claro con términos botánicos básicos explicados en lenguaje llano.",
-  experto: "Registro experto: puedes usar terminología botánica precisa acompañándola siempre de su equivalente llano en 'terms'.",
+  experto: "Registro experto: puedes usar terminología botánica precisa cuando aporte exactitud.",
 };
 
 export function buildLineageMessages(
@@ -326,10 +330,12 @@ function normalizeFollowUpQuestions(v: unknown): FollowUpQuestion[] | undefined 
     const o = item as Record<string, unknown>;
     const question = asString(o.question);
     if (!question) continue;
+    const label = asString(o.label);
     const options = asStringArray(o.options).slice(0, 4);
     const why = asString(o.why);
     out.push({
       id: asString(o.id) || `q${i + 1}`,
+      ...(label ? { label } : {}),
       question,
       options,
       ...(why ? { why } : {}),

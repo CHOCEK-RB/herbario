@@ -1,19 +1,19 @@
 <script lang="ts">
   import {
+    BookOpen,
     ChevronDown,
+    ChevronRight,
     Clock3,
-    GitBranch,
+    Eye,
     Image,
     Leaf,
     MessagesSquare,
-    Pin,
     Plus,
     ScrollText,
     Search,
     Trash2,
     X
   } from '@lucide/svelte';
-  import type { KnowledgeNode } from '#lib/types';
   import { formatDate } from '#lib/format';
   import {
     activeNode,
@@ -21,29 +21,20 @@
     app,
     deleteBranch,
     newConsultation,
+    openGlossary,
     openLedger,
     openMap,
     openNode,
-    switchSession,
-    togglePin
+    switchSession
   } from '#lib/store.svelte';
+  import { gaze, openGazePanel } from '#lib/eye-tracking/tracker.svelte';
 
-  let query = $state('');
-  let tab = $state<'recientes' | 'plantas' | 'fijadas'>('recientes');
+  let tab = $state<'recientes' | 'plantas'>('recientes');
   let shown = $state(30);
 
   const nodes = $derived(allNodes());
   const current = $derived(activeNode());
-  const sorted = $derived(
-    [...nodes]
-      .filter((n) => {
-        if (!query.trim()) return true;
-        const q = query.toLowerCase();
-        return `${n.title} ${n.species} ${n.prompt} ${n.esencia}`.toLowerCase().includes(q);
-      })
-      .sort((a, b) => b.date.localeCompare(a.date))
-  );
-  const pinned = $derived(sorted.filter((n) => n.pinned));
+  const sorted = $derived([...nodes].sort((a, b) => b.date.localeCompare(a.date)));
   const recent = $derived(sorted.slice(0, shown));
   let expandedGroups = $state<Record<string, boolean>>({});
   let collapsedGroups = $state<Record<string, boolean>>({});
@@ -67,81 +58,71 @@
     return clean || 'Sin definir';
   }
 
-  function taskBadge(n: KnowledgeNode): { label: string; tone: 'problema' | 'elegir' | 'cuidar' } | null {
-    const goal = n.brief?.goal;
-    if (goal === 'diagnosticar') return { label: 'Problema', tone: 'problema' };
-    if (goal === 'elegir' || n.candidates?.length) return { label: 'Elegir', tone: 'elegir' };
-    if (goal === 'cuidar') return { label: 'Cuidar', tone: 'cuidar' };
-    return null;
-  }
-
   function toggleGroup(branchId: string) {
     collapsedGroups = { ...collapsedGroups, [branchId]: !collapsedGroups[branchId] };
   }
 </script>
 
 <aside class="panel-left" class:open={app.leftOpen} aria-label="Respuestas" data-aoi="herbario">
-  <div class="panel-head">
-    <div>
-      <p class="eyebrow">Tu jardín</p>
-      <h2>Respuestas</h2>
-    </div>
-    <div class="panel-head-actions">
-      <button class="btn tiny primary" onclick={newConsultation} title="Nueva consulta"><Plus size={13} /> Nueva</button>
-      <button class="icon-btn only-mobile" aria-label="Cerrar respuestas" onclick={() => (app.leftOpen = false)}><X size={18} /></button>
-    </div>
+  <div class="panel-cta">
+    <button class="btn primary panel-new-btn" onclick={newConsultation} title="Nueva consulta">
+      <Plus size={15} /> Nueva consulta
+    </button>
+    <button class="icon-btn only-mobile" aria-label="Cerrar respuestas" onclick={() => (app.leftOpen = false)}><X size={18} /></button>
   </div>
 
-  <label class="mem-search">
-    <span class="sr-only">Buscar en respuestas</span>
-    <Search size={15} aria-hidden="true" />
-    <input bind:value={query} placeholder="Buscar planta, tema o nota" />
-  </label>
+  <nav class="panel-tools" aria-label="Herramientas">
+    <button
+      class="btn tool-item"
+      onclick={() => { app.leftOpen = false; openMap(); }}
+      aria-keyshortcuts="/ M"
+      title="Buscar y ver el árbol de conversaciones"
+    >
+      <span class="tool-icon" aria-hidden="true"><Search size={15} /></span>
+      <span class="tool-label">Explorar</span>
+      <ChevronRight class="tool-chev" size={14} aria-hidden="true" />
+    </button>
+    <button
+      class="btn tool-item"
+      onclick={() => { app.leftOpen = false; openGlossary(); }}
+      aria-keyshortcuts="G"
+      title="Glosario de términos"
+    >
+      <span class="tool-icon" aria-hidden="true"><BookOpen size={15} /></span>
+      <span class="tool-label">Glosario</span>
+      <ChevronRight class="tool-chev" size={14} aria-hidden="true" />
+    </button>
+  </nav>
 
   <div class="mem-tabs" role="group" aria-label="Ordenar respuestas">
-    <button aria-pressed={tab === 'recientes'} class:active={tab === 'recientes'} onclick={() => (tab = 'recientes')}><Clock3 size={12} /> Recientes</button>
-    <button aria-pressed={tab === 'plantas'} class:active={tab === 'plantas'} onclick={() => (tab = 'plantas')}><Leaf size={12} /> Por planta</button>
-    <button aria-pressed={tab === 'fijadas'} class:active={tab === 'fijadas'} onclick={() => (tab = 'fijadas')}><Pin size={12} /> Fijadas</button>
+    <button aria-pressed={tab === 'recientes'} class:active={tab === 'recientes'} onclick={() => (tab = 'recientes')}><Clock3 size={13} /> Recientes</button>
+    <button aria-pressed={tab === 'plantas'} class:active={tab === 'plantas'} onclick={() => (tab = 'plantas')}><Leaf size={13} /> Por planta</button>
   </div>
 
   <div class="memory-list">
     {#if tab === 'recientes'}
       {#each recent as n (n.id)}
-        {@const badge = taskBadge(n)}
-        <div class="mem-item" class:active={current?.id === n.id}>
-          <button
-            class="mem-row"
-            class:active={current?.id === n.id}
-            aria-current={current?.id === n.id ? 'page' : undefined}
-            onclick={() => pick(n.id)}
-          >
-            <span class="mem-title">{n.title || 'Generando…'}</span>
-            <span class="mem-meta">
-              {#if badge}<span class="task-pill {badge.tone}">{badge.label}</span>{/if}
-              {#if n.image}<span class="photo-pill" title="Con fotografía"><Image size={11} /></span>{/if}
-              <span class="meta-species">{shortSpecies(n.species)}</span>
-              <span class="meta-sep">·</span>
-              <span class="meta-date">{formatDate(n.date)}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            class="row-pin"
-            class:pinned={n.pinned}
-            aria-label={n.pinned ? 'Quitar de fijadas' : 'Fijar respuesta'}
-            title={n.pinned ? 'Quitar de fijadas' : 'Fijar'}
-            onclick={() => togglePin(n)}
-          >
-            <Pin size={12} />
-          </button>
-        </div>
+        <button
+          class="mem-row"
+          class:active={current?.id === n.id}
+          aria-current={current?.id === n.id ? 'page' : undefined}
+          onclick={() => pick(n.id)}
+        >
+          <span class="mem-title">{n.title || 'Generando…'}</span>
+          <span class="mem-meta">
+            {#if n.image}<span class="photo-pill" title="Con fotografía"><Image size={12} /></span>{/if}
+            <span class="meta-species">{shortSpecies(n.species)}</span>
+            <span class="meta-sep">·</span>
+            <span class="meta-date">{formatDate(n.date)}</span>
+          </span>
+        </button>
       {:else}
-        <p class="panel-note">No hay respuestas que coincidan.</p>
+        <p class="panel-note">Aún no hay respuestas.</p>
       {/each}
       {#if sorted.length > shown}
         <button class="more-mem" onclick={() => (shown += 30)}>Mostrar 30 más · quedan {sorted.length - shown}</button>
       {/if}
-    {:else if tab === 'plantas'}
+    {:else}
       {#each groups as group (group.branch.id)}
         {@const isCollapsed = Boolean(collapsedGroups[group.branch.id])}
         <section class="mem-group" class:collapsed={isCollapsed}>
@@ -152,7 +133,7 @@
               aria-expanded={!isCollapsed}
               onclick={() => toggleGroup(group.branch.id)}
             >
-              <ChevronDown class="group-chev" size={13} />
+              <ChevronDown class="group-chev" size={14} />
               <span class="group-name">{group.branch.name}</span>
               <span class="group-count">{group.total}</span>
             </button>
@@ -176,7 +157,7 @@
                   title="Eliminar chat"
                   onclick={() => (confirmingBranchId = group.branch.id)}
                 >
-                  <Trash2 size={12} />
+                  <Trash2 size={13} />
                 </button>
               {/if}
             </span>
@@ -184,7 +165,6 @@
           {#if !isCollapsed}
             <div class="group-items">
               {#each group.items as n (n.id)}
-                {@const badge = taskBadge(n)}
                 <button
                   class="mem-row compact"
                   class:active={current?.id === n.id}
@@ -193,8 +173,7 @@
                 >
                   <span class="mem-title">{n.title || 'Generando…'}</span>
                   <span class="mem-meta">
-                    {#if badge}<span class="task-pill {badge.tone}">{badge.label}</span>{/if}
-                    {#if n.image}<span class="photo-pill" title="Con fotografía"><Image size={11} /></span>{/if}
+                    {#if n.image}<span class="photo-pill" title="Con fotografía"><Image size={12} /></span>{/if}
                     <span class="meta-date">{formatDate(n.date)}</span>
                   </span>
                 </button>
@@ -210,45 +189,24 @@
       {:else}
         <p class="panel-note">Aún no hay plantas agrupadas.</p>
       {/each}
-    {:else}
-      {#each pinned as n (n.id)}
-        {@const badge = taskBadge(n)}
-        <div class="mem-item" class:active={current?.id === n.id}>
-          <button
-            class="mem-row"
-            class:active={current?.id === n.id}
-            aria-current={current?.id === n.id ? 'page' : undefined}
-            onclick={() => pick(n.id)}
-          >
-            <span class="mem-title">{n.title || 'Generando…'}</span>
-            <span class="mem-meta">
-              {#if badge}<span class="task-pill {badge.tone}">{badge.label}</span>{/if}
-              {#if n.image}<span class="photo-pill" title="Con fotografía"><Image size={11} /></span>{/if}
-              <span class="meta-species">{shortSpecies(n.species)}</span>
-              <span class="meta-sep">·</span>
-              <span class="meta-date">{formatDate(n.date)}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            class="row-pin pinned"
-            aria-label="Quitar de fijadas"
-            title="Quitar de fijadas"
-            onclick={() => togglePin(n)}
-          >
-            <Pin size={12} />
-          </button>
-        </div>
-      {:else}
-        <p class="panel-note">No has fijado respuestas todavía.</p>
-      {/each}
     {/if}
   </div>
 
   <footer class="mem-foot">
-    <span><MessagesSquare size={13} /> {nodes.length} {nodes.length === 1 ? 'respuesta' : 'respuestas'}</span>
+    <div class="mem-foot-row">
+      <span><MessagesSquare size={14} /> {nodes.length} {nodes.length === 1 ? 'respuesta' : 'respuestas'}</span>
+      <button
+        type="button"
+        class="foot-gaze"
+        class:gaze-recording={gaze.status === 'tracking'}
+        onclick={() => { app.leftOpen = false; openGazePanel(); }}
+        aria-keyshortcuts="O"
+        title="Seguimiento ocular (atajo O)"
+      >
+        <Eye size={13} /> {gaze.status === 'tracking' ? 'Grabando' : 'Mirada'}
+      </button>
+    </div>
     <div class="only-mobile">
-      <button class="link" onclick={() => { app.leftOpen = false; openMap(); }}><GitBranch size={13} /> Mapa</button>
       <button class="link" onclick={() => { app.leftOpen = false; openLedger('heredado'); }}><ScrollText size={13} /> Datos</button>
     </div>
     {#if app.sessions.length > 1}
@@ -263,69 +221,39 @@
 </aside>
 
 <style>
-  .panel-head-actions {
+  .mem-foot-row {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mem-foot-row > span {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
   }
-  .mem-item {
-    position: relative;
-  }
-  .mem-item + .mem-item {
-    margin-top: 6px;
-  }
-  .mem-item .mem-row {
-    padding-right: 32px;
-  }
-  .row-pin {
-    position: absolute;
-    top: 8px;
-    right: 6px;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    opacity: 0;
-    cursor: pointer;
-    transition: opacity 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
-  }
-  .mem-item:hover .row-pin,
-  .mem-item:focus-within .row-pin,
-  .row-pin.pinned {
-    opacity: 1;
-  }
-  .row-pin:hover {
-    background: var(--ochre-soft);
-    color: var(--ochre-dark);
-  }
-  .row-pin.pinned {
-    color: var(--ochre);
-  }
-  .task-pill {
+  .foot-gaze {
     display: inline-flex;
     align-items: center;
-    padding: 1px 6px;
+    gap: 5px;
+    padding: 3px 8px;
+    border: 1px solid var(--line);
     border-radius: 99px;
-    font-size: 11px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
+  }
+  .foot-gaze:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+  .foot-gaze.gaze-recording {
+    border-color: var(--moss);
+    background: var(--moss-soft);
+    color: var(--moss-dark);
     font-weight: 600;
-    line-height: 1.35;
-    flex: none;
-  }
-  .task-pill.problema {
-    background: var(--ochre-soft);
-    color: var(--ochre-dark);
-  }
-  .task-pill.elegir {
-    background: var(--teal-soft);
-    color: var(--teal);
-  }
-  .task-pill.cuidar {
-    background: var(--olive-soft);
-    color: var(--olive-dark);
   }
   .photo-pill {
     display: inline-flex;
@@ -377,12 +305,12 @@
   }
   .group-count {
     flex: none;
-    padding: 0 6px;
+    padding: 0 7px;
     border-radius: 99px;
     background: var(--panel-2);
     border: 1px solid var(--line);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--muted);
   }
   .group-items {
@@ -393,8 +321,19 @@
   .group-actions {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     flex: none;
+    opacity: 0;
+    transition: opacity 140ms var(--ease);
+  }
+  .mem-group h3:hover .group-actions,
+  .mem-group h3:focus-within .group-actions {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .group-actions {
+      opacity: 1;
+    }
   }
   .group-del {
     display: inline-flex;
@@ -403,9 +342,9 @@
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 2px 5px;
+    padding: 2px 6px;
     border-radius: 5px;
-    font-size: 11px;
+    font-size: var(--text-xs);
     cursor: pointer;
   }
   .group-del:hover {

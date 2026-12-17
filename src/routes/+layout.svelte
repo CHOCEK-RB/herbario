@@ -1,8 +1,7 @@
 <script lang="ts">
   import '../app.css';
   import { onMount, untrack } from 'svelte';
-  import { BookOpen, ChevronRight, Eye, GitBranch, Leaf, Menu, ScrollText, Search } from '@lucide/svelte';
-  import Buscador from '#lib/components/Buscador.svelte';
+  import { Leaf, Menu, PanelLeft } from '@lucide/svelte';
   import Glosario from '#lib/components/Glosario.svelte';
   import Herbario from '#lib/components/Herbario.svelte';
   import Invernadero from '#lib/components/Invernadero.svelte';
@@ -22,7 +21,6 @@
     openLedger,
     openMap,
     openNode,
-    openSearch,
     resetConsultationState,
     stopGeneration,
     syncUrl,
@@ -123,7 +121,7 @@
     if (typing(event.target)) return;
     if (event.key === '/') {
       event.preventDefault();
-      openSearch();
+      openMap();
     } else if (event.key.toLowerCase() === 'o') {
       openGazePanel();
     } else if (event.key.toLowerCase() === 'm') {
@@ -153,49 +151,32 @@
       aria-label="Abrir respuestas"
       onclick={() => (app.leftOpen = !app.leftOpen)}
     ><Menu size={19} /></button>
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="/logo.webp" alt="" width="36" height="36" /></span>
-      <span>
+    <button
+      class="icon-btn left-toggle"
+      aria-label={app.leftHidden ? 'Mostrar respuestas' : 'Ocultar respuestas'}
+      aria-pressed={app.leftHidden}
+      title={app.leftHidden ? 'Mostrar respuestas' : 'Ocultar respuestas'}
+      onclick={() => (app.leftHidden = !app.leftHidden)}
+    ><PanelLeft size={18} /></button>
+    <button type="button" class="brand" onclick={newConsultation} title="Ir al inicio">
+      <span class="brand-mark" aria-hidden="true"><img src="/logo.webp" alt="" width="34" height="34" /></span>
+      <span class="brand-copy">
         <strong>Herbario</strong>
-        <small>{app.stress ? 'estrés · 200 respuestas' : 'asistente botánico'}</small>
+        <small>{app.stress ? 'estrés · 200 respuestas' : 'cuaderno botánico'}</small>
       </span>
-    </div>
+    </button>
     <nav class="crumbs" aria-label="Dónde estás">
-      {#if branch}<span>{branch.name}</span>{/if}
-      {#if node && (!branch || branch.name !== (node.title || 'Generando…'))}
-        <span class="sep"><ChevronRight size={13} /></span><span>{node.title || 'Generando…'}</span>
+      {#if branch}
+        <span class="crumb-pill"><Leaf size={13} aria-hidden="true" /> {branch.name}</span>
       {/if}
     </nav>
-    <div class="top-actions">
-      <button class="btn ghost" onclick={openSearch} aria-keyshortcuts="/" title="Buscar respuestas">
-        <Search size={15} /><span class="btn-label">Buscar</span>
-      </button>
-      <button class="btn ghost" onclick={openGlossary} aria-keyshortcuts="G" title="Glosario de términos">
-        <BookOpen size={15} /><span class="btn-label">Glosario</span>
-      </button>
-      <button class="btn ghost desktop-only" onclick={() => openLedger('heredado')} aria-keyshortcuts="L" title="Datos guardados">
-        <ScrollText size={15} /><span class="btn-label">Datos guardados</span>
-      </button>
-      <button class="btn ghost desktop-only" onclick={openMap} aria-keyshortcuts="M" title="Mapa de consultas">
-        <GitBranch size={15} /><span class="btn-label">Mapa de consultas</span>
-      </button>
-      <button
-        class="btn ghost"
-        class:gaze-recording={gaze.status === 'tracking'}
-        onclick={openGazePanel}
-        aria-keyshortcuts="O"
-        title="Seguimiento ocular"
-      >
-        <Eye size={15} /><span class="btn-label">{gaze.status === 'tracking' ? 'Grabando' : 'Mirada'}</span>
-      </button>
-    </div>
   </header>
 
   {#if app.leftOpen}
     <button class="drawer-scrim only-mobile" aria-label="Cerrar respuestas" onclick={() => (app.leftOpen = false)}></button>
   {/if}
 
-  <main class="layout">
+  <main class="layout" class:collapsed={app.leftHidden}>
     <Herbario />
     <section class="center">
       <Invernadero />
@@ -203,7 +184,6 @@
   </main>
 </div>
 
-<Buscador />
 <Glosario />
 <Mapa />
 <Libro />

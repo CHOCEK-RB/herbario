@@ -11,11 +11,24 @@ export interface GuideOption {
   brief?: Partial<Brief>;
 }
 
+export type GuideVisualKind =
+  | 'leaf-check'
+  | 'soil-finger'
+  | 'history-calendar'
+  | 'window-light'
+  | 'pets-home'
+  | 'space-water'
+  | 'plant-id'
+  | 'watering-can'
+  | 'care-goal';
+
 export interface GuideStep {
   id: string;
   tabLabel: string;
   question: string;
   help: string;
+  checkTip: string;
+  visual: GuideVisualKind;
   options: GuideOption[];
   customPlaceholder?: string;
 }
@@ -34,8 +47,8 @@ export interface DoorGuide {
 export const DOOR_GUIDES: DoorGuide[] = [
   {
     id: 'problema',
-    title: 'Resolver un problema',
-    text: 'Hoja amarilla, bichos o tierra húmeda. Probamos un solo cambio seguro.',
+    title: 'Quiero resolver un problema',
+    text: 'Mi planta tiene hojas amarillas, manchas, bichos o no se ve bien y quiero saber qué hacer sin dañarla.',
     goal: 'diagnosticar',
     fallbackPrompt: 'Mi planta tiene hojas amarillas y no sé qué cambio seguro probar primero.',
     baseBrief: { goal: 'diagnosticar' },
@@ -43,95 +56,101 @@ export const DOOR_GUIDES: DoorGuide[] = [
     steps: [
       {
         id: 'sintoma',
-        tabLabel: '1. Qué ves',
-        question: '¿Qué notas en la planta y qué tan extendido está?',
+        tabLabel: '1. Qué observas',
+        question: '¿Qué observas en tu planta?',
         help: 'Esto ayuda a saber si es normal, si hay que actuar hoy o probar un cambio suave.',
+        checkTip: 'Voltea 2 o 3 hojas para mirar la parte de atrás con buena luz y toca con cuidado la base del tallo.',
+        visual: 'leaf-check',
         options: [
           {
             id: 'una_hoja',
-            label: 'Solo una hoja vieja de abajo está amarilla',
+            label: 'Solo una hoja vieja de abajo se puso amarilla',
             phrase: 'solo tiene una hoja vieja amarilla abajo',
             brief: { urgency: 'normal' }
           },
           {
             id: 'varias_hojas',
-            label: 'Varias hojas amarillas o con manchas',
+            label: 'Tiene varias hojas amarillas o con manchas',
             phrase: 'tiene varias hojas amarillas o con manchas',
             brief: { urgency: 'varias' }
           },
           {
             id: 'bichos',
-            label: 'Veo bichos, puntitos o telarañas debajo de las hojas',
+            label: 'Veo bichitos, puntitos o telarañas detrás de las hojas',
             phrase: 'tiene bichos o manchas debajo de las hojas',
             brief: { urgency: 'varias' }
           },
           {
             id: 'urgente',
-            label: 'Tallo blando, tierra con mal olor o muchos bichos',
+            label: 'El tallo está blando, la tierra huele mal o hay muchos bichos',
             phrase: 'tiene el tallo blando, mal olor en la tierra o muchos bichos',
             brief: { urgency: 'grave' }
           }
         ],
-        customPlaceholder: 'O describe otro síntoma o el nombre de tu planta…'
+        customPlaceholder: 'Cuéntame qué ves en tu planta…'
       },
       {
         id: 'tierra',
         tabLabel: '2. Tierra y maceta',
-        question: 'Al meter el dedo en la tierra, ¿cómo la sientes?',
+        question: '¿Cómo se siente la tierra?',
         help: 'Sentir la tierra y revisar si queda agua en el plato descarta la causa más común.',
+        checkTip: 'Mete el dedo un poco en la tierra, acércate a olerla y mira si quedó agua acumulada en el plato de abajo.',
+        visual: 'soil-finger',
         options: [
           {
             id: 'seca',
-            label: 'Seca al tacto',
+            label: 'Está seca al tocarla',
             phrase: 'la tierra está seca al meter el dedo',
             brief: { soil: 'seca' }
           },
           {
             id: 'humeda',
-            label: 'Húmeda o con agua acumulada en el plato',
+            label: 'Está húmeda o hay agua en el plato',
             phrase: 'la tierra sigue húmeda o queda agua en el plato',
             brief: { soil: 'humeda', drainage: 'no' }
           },
           {
             id: 'mal_olor',
-            label: 'Muy mojada y huele mal',
+            label: 'Está muy mojada y huele mal',
             phrase: 'la tierra está encharcada y huele mal',
             brief: { soil: 'mal_olor', urgency: 'grave' }
           },
           {
             id: 'no_revise',
-            label: 'Aún no la revisé',
+            label: 'Todavía no la revisé',
             phrase: 'aún no revisé cómo está la tierra'
           }
         ]
       },
       {
         id: 'antes',
-        tabLabel: '3. Qué pasó antes',
-        question: '¿Qué pasó con la planta en las últimas semanas?',
+        tabLabel: '3. Últimos días',
+        question: '¿Pasó algo distinto estos últimos días?',
         help: 'Recordar el último riego o un cambio reciente evita tocar cosas innecesarias.',
+        checkTip: 'Piensa en las últimas dos semanas: si la regaste seguido, la cambiaste de sitio, le dio aire frío o le pusiste abono.',
+        visual: 'history-calendar',
         options: [
           {
             id: 'riego_seguido',
-            label: 'La regué hace poco o la riego cada pocos días',
+            label: 'La regué hace poco o la riego muy seguido',
             phrase: 'la regué hace poco',
             brief: { water: 'alto', since: 'menos_semana' }
           },
           {
             id: 'movi_aire',
-            label: 'La moví de lugar o le da aire acondicionado / calefacción',
+            label: 'La moví de lugar o le da aire acondicionado o calefacción',
             phrase: 'la moví de lugar o le da corriente de aire o calefacción',
             brief: { drafts: 'si' }
           },
           {
             id: 'abono_maceta',
-            label: 'La aboné o la cambié de maceta hace poco',
+            label: 'Le puse abono o la cambié de maceta hace poco',
             phrase: 'la aboné o cambié de maceta hace poco',
             brief: { recent: 'trasplante' }
           },
           {
             id: 'nada',
-            label: 'Nada distinto, sigue en su mismo lugar',
+            label: 'Nada distinto, sigue igual que siempre',
             phrase: 'no la aboné ni la cambié de lugar',
             brief: { recent: 'nada' }
           }
@@ -141,8 +160,8 @@ export const DOOR_GUIDES: DoorGuide[] = [
   },
   {
     id: 'elegir',
-    title: 'Elegir una planta',
-    text: 'Según tu luz, espacio, si hay mascotas o niños y cada cuánto riegas.',
+    title: 'Ayúdame a elegir una planta',
+    text: 'Busco una planta que se adapte a la luz de mi casa, al espacio disponible y al tiempo que puedo dedicarle.',
     goal: 'elegir',
     fallbackPrompt: 'Quiero elegir una planta de interior adecuada para mi casa y mi rutina.',
     baseBrief: { goal: 'elegir' },
@@ -151,24 +170,26 @@ export const DOOR_GUIDES: DoorGuide[] = [
       {
         id: 'luz',
         tabLabel: '1. Luz del lugar',
-        question: '¿Cuánta luz llega al sitio donde irá la planta?',
+        question: '¿Cuánta luz entra donde la vas a poner?',
         help: 'Fíjate si entra sol directo o si cortinas y muebles tapan la claridad.',
+        checkTip: 'Mira ese rincón a mediodía: si ves el rayo de sol directo cayendo ahí, es sol directo; si solo hay claridad suave, es luz indirecta.',
+        visual: 'window-light',
         options: [
           {
             id: 'poca',
-            label: 'Poca luz (interior o lejos de la ventana)',
+            label: 'Poca luz, lejos de la ventana',
             phrase: 'el lugar tiene poca luz',
             brief: { light: 'poca' }
           },
           {
             id: 'indirecta',
-            label: 'Luz indirecta (cerca de una ventana o con cortina)',
+            label: 'Buena claridad sin sol directo',
             phrase: 'recibe luz indirecta cerca de una ventana',
             brief: { light: 'indirecta' }
           },
           {
             id: 'sol',
-            label: 'Sol directo varias horas al día',
+            label: 'Entra sol directo varias horas al día',
             phrase: 'le da sol directo varias horas',
             brief: { light: 'sol' }
           }
@@ -176,13 +197,15 @@ export const DOOR_GUIDES: DoorGuide[] = [
       },
       {
         id: 'convivencia',
-        tabLabel: '2. Convivencia',
-        question: '¿Hay mascotas o niños pequeños en casa?',
+        tabLabel: '2. En casa',
+        question: '¿Vives con mascotas o niños pequeños?',
         help: 'Si los hay, descartamos primero las plantas tóxicas.',
+        checkTip: 'Piensa si un perro, gato o niño podría alcanzar la maceta o morder alguna hoja caída.',
+        visual: 'pets-home',
         options: [
           {
             id: 'si_mascotas',
-            label: 'Sí, hay mascotas o niños (necesito opciones seguras)',
+            label: 'Sí, necesito plantas seguras para ellos',
             phrase: 'hay mascotas o niños en casa y necesito plantas no tóxicas',
             brief: { pets: 'mascotas' }
           },
@@ -196,31 +219,33 @@ export const DOOR_GUIDES: DoorGuide[] = [
       },
       {
         id: 'rutina',
-        tabLabel: '3. Espacio y tiempo',
-        question: '¿Cuánto espacio tienes y cada cuánto recuerdas regar?',
+        tabLabel: '3. Espacio y riego',
+        question: '¿Cuánto espacio tienes y cada cuánto riegas?',
         help: 'Buscamos una planta que sobreviva con tu rutina real.',
+        checkTip: 'Fíjate si la pondrás en una repisa pequeña o en el suelo, y piensa cuántos días sueles pasar sin regar.',
+        visual: 'space-water',
         options: [
           {
             id: 'pequeno_bajo',
-            label: 'Poco espacio y riego cuando me acuerdo (cada 2 semanas)',
+            label: 'Poco espacio y riego cuando me acuerdo',
             phrase: 'tengo poco espacio y suelo regar cada 2 semanas o cuando me acuerdo',
             brief: { space: 'pequeno', water: 'bajo' }
           },
           {
             id: 'pequeno_medio',
-            label: 'Poco espacio y puedo revisar una vez por semana',
+            label: 'Poco espacio y puedo revisarla cada semana',
             phrase: 'tengo poco espacio y puedo revisarla una vez por semana',
             brief: { space: 'pequeno', water: 'medio' }
           },
           {
             id: 'amplio_viaje',
-            label: 'Espacio amplio, pero a veces viajo varios días',
+            label: 'Espacio amplio, pero a veces salgo de viaje',
             phrase: 'tengo espacio amplio pero salgo de viaje varios días',
             brief: { space: 'amplio', water: 'bajo', travel: 'si' }
           },
           {
             id: 'amplio_medio',
-            label: 'Espacio amplio y riego semanal',
+            label: 'Espacio amplio y riego una vez por semana',
             phrase: 'tengo espacio amplio y puedo regar una vez por semana',
             brief: { space: 'amplio', water: 'medio' }
           }
@@ -230,8 +255,8 @@ export const DOOR_GUIDES: DoorGuide[] = [
   },
   {
     id: 'cuidar',
-    title: 'Cuidar una planta',
-    text: 'Rutina simple semanal con prueba del dedo, viajes y ajustes seguros.',
+    title: 'Quiero cuidar mejor mi planta',
+    text: 'Necesito una rutina clara de riego y ubicación para mantenerla sana en el día a día o al salir de viaje.',
     goal: 'cuidar',
     fallbackPrompt: 'Quiero armar una rutina simple para cuidar mi planta de interior sin equivocarme.',
     baseBrief: { goal: 'cuidar' },
@@ -240,17 +265,19 @@ export const DOOR_GUIDES: DoorGuide[] = [
       {
         id: 'planta',
         tabLabel: '1. Tu planta',
-        question: '¿Sabes qué planta es y dónde está ubicada?',
+        question: '¿Sabes qué planta tienes y dónde está?',
         help: 'Si no sabes su nombre, puedes describirla o subir una foto abajo.',
+        checkTip: 'Mira si la maceta todavía tiene etiqueta; si no, fíjate en la forma de sus hojas y qué tan cerca está de una ventana.',
+        visual: 'plant-id',
         options: [
           {
             id: 'no_se',
-            label: 'No sé cómo se llama todavía',
+            label: 'Todavía no sé cómo se llama',
             phrase: 'todavía no sé qué planta es'
           },
           {
             id: 'indirecta',
-            label: 'Está en interior con luz indirecta',
+            label: 'Está dentro de casa con buena claridad',
             phrase: 'está en interior con luz indirecta',
             brief: { light: 'indirecta' }
           },
@@ -261,13 +288,15 @@ export const DOOR_GUIDES: DoorGuide[] = [
             brief: { light: 'poca' }
           }
         ],
-        customPlaceholder: 'Escribe el nombre de tu planta (ej. potos, monstera, sansevieria)…'
+        customPlaceholder: 'Nombre de tu planta (ej. potos, monstera, lengua de suegra)…'
       },
       {
         id: 'riego',
-        tabLabel: '2. Riego actual',
-        question: '¿Cómo la riegas actualmente?',
+        tabLabel: '2. Cómo la riegas',
+        question: '¿Cada cuánto la riegas ahora?',
         help: 'Así adaptamos la revisión semanal a lo que ya haces.',
+        checkTip: 'Piensa más o menos cada cuántos días le echas agua y si sueles tocar la tierra antes de regar.',
+        visual: 'watering-can',
         options: [
           {
             id: 'cuando_acuerdo',
@@ -289,20 +318,22 @@ export const DOOR_GUIDES: DoorGuide[] = [
           },
           {
             id: 'nueva',
-            label: 'Aún no tengo rutina fija',
+            label: 'Todavía no tengo una rutina',
             phrase: 'aún no tengo una rutina fija de riego'
           }
         ]
       },
       {
         id: 'objetivo',
-        tabLabel: '3. Qué necesitas',
-        question: '¿Qué te ayudaría más hoy?',
+        tabLabel: '3. Qué buscas',
+        question: '¿En qué te gustaría que te ayude hoy?',
         help: 'Podemos armar tu rutina semanal, hacer un solo ajuste o planificar un viaje.',
+        checkTip: 'Piensa si necesitas una rutina simple para cada semana, adaptar un cuidado por cambio de clima o dejarla lista para un viaje.',
+        visual: 'care-goal',
         options: [
           {
             id: 'rutina',
-            label: 'Armar una rutina simple de revisión y riego',
+            label: 'Armar una rutina sencilla de riego y cuidado',
             phrase: 'quiero armar una rutina simple semanal sin pasarme de agua'
           },
           {
@@ -312,7 +343,7 @@ export const DOOR_GUIDES: DoorGuide[] = [
           },
           {
             id: 'viaje',
-            label: 'Voy a salir de viaje y necesito coordinar el riego',
+            label: 'Voy a salir de viaje y no quiero que se dañe',
             phrase: 'voy a salir de viaje varios días y necesito dejar instrucciones simples de riego',
             brief: { travel: 'si' }
           }
@@ -334,6 +365,8 @@ export const DOOR_GUIDES: DoorGuide[] = [
         tabLabel: '1. Qué necesitas',
         question: '¿Qué quieres resolver primero con esta planta?',
         help: 'Si ya sabes cuál es, saltamos la identificación y pasamos directo a ubicarla.',
+        checkTip: 'Puedes tomarle una foto general y otra de una hoja de cerca usando el botón Foto abajo.',
+        visual: 'plant-id',
         options: [
           {
             id: 'ambas',
@@ -354,13 +387,15 @@ export const DOOR_GUIDES: DoorGuide[] = [
             brief: { goal: 'cuidar' }
           }
         ],
-        customPlaceholder: 'Describe sus hojas o sube una foto abajo…'
+        customPlaceholder: 'Describe sus hojas o añade una foto…'
       },
       {
         id: 'sitio',
         tabLabel: '2. Dónde iría',
         question: '¿Cómo es el lugar donde piensas colocarla?',
         help: 'Conocer la luz y si hay mascotas evita ubicarla en un sitio riesgoso.',
+        checkTip: 'Mira qué tan cerca está de una ventana y si le da sol directo o solo claridad suave.',
+        visual: 'window-light',
         options: [
           {
             id: 'indirecta',
@@ -393,6 +428,8 @@ export const DOOR_GUIDES: DoorGuide[] = [
         tabLabel: '3. Maceta y tierra',
         question: '¿Ya viene en una maceta con agujeros de drenaje?',
         help: 'Antes de ubicarla definitivamente conviene saber si le falta maceta o tierra.',
+        checkTip: 'Levanta un momento la maceta y mira la base para confirmar si tiene agujeros por donde salga el agua.',
+        visual: 'soil-finger',
         options: [
           {
             id: 'con_drenaje',

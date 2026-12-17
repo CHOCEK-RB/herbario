@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { ArrowLeft, ArrowRight, Send } from '@lucide/svelte';
-  import { composeGuidedPrompt, getDoorGuide, type DoorId } from '#lib/data/onboarding';
-  import { app, send } from '#lib/store.svelte';
+  import { ArrowLeft, ArrowRight } from '@lucide/svelte';
+  import { getDoorGuide, type DoorId } from '#lib/data/onboarding';
+  import { app } from '#lib/store.svelte';
+  import GuideVisual from './GuideVisual.svelte';
 
   let {
     doorId,
@@ -13,114 +14,55 @@
     onSkip: () => void;
   } = $props();
 
-  let stepIdx = $state(0);
-  let answers = $state<Record<string, string>>({});
-  let lastDoor = $state<DoorId | ''>('');
-
   const guide = $derived(getDoorGuide(doorId));
-  const activeStep = $derived(guide.steps[Math.min(stepIdx, guide.steps.length - 1)]);
-  const composed = $derived(composeGuidedPrompt(doorId, answers));
+  const safeIdx = $derived(Math.max(0, Math.min(app.guideStepIdx, guide.steps.length - 1)));
+  const activeStep = $derived(guide.steps[safeIdx]);
 
-  $effect(() => {
-    if (doorId !== lastDoor) {
-      lastDoor = doorId;
-      stepIdx = 0;
-      answers = {};
-    }
-  });
-
-  $effect(() => {
-    app.composer = composed.prompt;
-    app.brief = { ...composed.brief };
-    app.branchTarget = 'new';
-  });
-
-  function toggleOption(stepId: string, optionId: string) {
-    const nextVal = answers[stepId] === optionId ? '' : optionId;
-    answers = { ...answers, [stepId]: nextVal };
-  }
-
-  function isCustomValue(stepId: string): boolean {
-    const val = answers[stepId] ?? '';
-    if (!val) return true;
+  function stepAnswered(stepId: string): boolean {
     const step = guide.steps.find((s) => s.id === stepId);
-    return !step?.options.some((o) => o.id === val);
-  }
-
-  function submitNow() {
-    app.composer = composed.prompt;
-    app.brief = { ...composed.brief };
-    send();
+    if (!step) return false;
+    const text = app.composer.toLowerCase();
+    return step.options.some((o) => text.includes(o.phrase.toLowerCase()));
   }
 </script>
 
-<section class="guide-card" aria-label={`Ayuda para ${guide.title}`}>
+<section class="guide-card" aria-label={`Guía para ${guide.title}`}>
   <header class="guide-head">
-    <div class="guide-head-left">
-      <button type="button" class="btn tiny ghost guide-back" onclick={onBack}>
-        <ArrowLeft size={13} /> Cambiar tarea
-      </button>
-      <div>
-        <h2>{guide.title}</h2>
-        <p class="guide-sub">
-          Paso {stepIdx + 1} de {guide.steps.length} · opcional, puedes responder lo que sepas o enviar directo
-        </p>
-      </div>
+    <button type="button" class="btn tiny ghost guide-back" onclick={onBack}>
+      <ArrowLeft size={13} /> Cambiar tarea
+    </button>
+    <div class="guide-steps" role="tablist" aria-label="Pasos de verificación">
+      {#each guide.steps as step, i (step.id)}
+        {@const done = stepAnswered(step.id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={i === safeIdx}
+          class="guide-tab"
+          class:active={i === safeIdx}
+          class:answered={done}
+          onclick={() => (app.guideStepIdx = i)}
+        >
+          <span class="guide-num" aria-hidden="true">{done ? '✓' : i + 1}</span>
+          <span class="guide-tab-txt">{step.tabLabel.replace(/^\d+\.\s*/, '')}</span>
+        </button>
+      {/each}
     </div>
     <button type="button" class="btn tiny ghost" onclick={onSkip}>Saltar</button>
   </header>
 
-  <div class="guide-steps" role="tablist" aria-label="Pasos opcionales">
-    {#each guide.steps as step, i (step.id)}
-      {@const done = Boolean((answers[step.id] ?? '').trim())}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={i === stepIdx}
-        class="guide-tab"
-        class:active={i === stepIdx}
-        class:answered={done}
-        onclick={() => (stepIdx = i)}
-      >
-        <span>{step.tabLabel}</span>
-        {#if done}<span class="guide-check-dot" aria-hidden="true">✓</span>{/if}
-      </button>
-    {/each}
-  </div>
-
   {#if activeStep}
-    <div class="guide-body">
-      <p class="guide-question">{activeStep.question}</p>
-      <p class="guide-help">{activeStep.help}</p>
-
-      <div class="guide-opts" role="group" aria-label={activeStep.question}>
-        {#each activeStep.options as opt (opt.id)}
-          {@const checked = answers[activeStep.id] === opt.id}
-          <button
-            type="button"
-            class="guide-opt"
-            class:on={checked}
-            aria-pressed={checked}
-            onclick={() => toggleOption(activeStep.id, opt.id)}
-          >
-            <span class="guide-box" aria-hidden="true">{#if checked}✓{/if}</span>
-            <span>{opt.label}</span>
-          </button>
-        {/each}
+    <div class="guide-stage">
+      <div class="guide-copy">
+        <h2 class="guide-question">{activeStep.question}</h2>
+        <div class="guide-check-tip">
+          <p>{activeStep.checkTip}</p>
+        </div>
       </div>
 
-      {#if activeStep.customPlaceholder && isCustomValue(activeStep.id)}
-        <input
-          class="guide-custom"
-          type="text"
-          aria-label={activeStep.customPlaceholder}
-          placeholder={activeStep.customPlaceholder}
-          value={answers[activeStep.id] ?? ''}
-          oninput={(e) => {
-            answers = { ...answers, [activeStep.id]: (e.currentTarget as HTMLInputElement).value };
-          }}
-        />
-      {/if}
+      <figure class="guide-figure">
+        <GuideVisual kind={activeStep.visual} />
+      </figure>
     </div>
   {/if}
 
@@ -129,209 +71,196 @@
       <button
         type="button"
         class="btn tiny ghost"
-        disabled={stepIdx === 0}
-        onclick={() => (stepIdx = Math.max(0, stepIdx - 1))}
+        disabled={safeIdx === 0}
+        onclick={() => (app.guideStepIdx = Math.max(0, safeIdx - 1))}
       >
-        Anterior
+        <ArrowLeft size={12} /> Anterior
       </button>
-      {#if stepIdx < guide.steps.length - 1}
+      {#if safeIdx < guide.steps.length - 1}
         <button
           type="button"
           class="btn tiny ghost"
-          onclick={() => (stepIdx = Math.min(guide.steps.length - 1, stepIdx + 1))}
+          onclick={() => (app.guideStepIdx = Math.min(guide.steps.length - 1, safeIdx + 1))}
         >
-          Siguiente <ArrowRight size={12} />
+          Siguiente paso <ArrowRight size={12} />
         </button>
       {/if}
     </div>
-    <button type="button" class="btn tiny primary" onclick={submitNow}>
-      <Send size={13} />
-      {composed.answeredCount ? `Consultar (${composed.answeredCount} ${composed.answeredCount === 1 ? 'dato' : 'datos'})` : 'Consultar ahora'}
-    </button>
   </footer>
 </section>
 
 <style>
   .guide-card {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 18px 20px;
-    border: 1px solid var(--line-strong);
-    border-radius: 14px;
-    background: var(--panel);
-    box-shadow: var(--shadow-sm);
-    animation: rise 180ms var(--ease);
+    gap: 16px;
+    padding: 20px 26px 16px;
+    border: 1px solid #9c8260;
+    border-radius: 4px;
+    background-color: #faf4e6;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+    box-shadow: 0 2px 14px -8px rgba(61, 44, 30, 0.16);
+    animation: rise 180ms var(--ease) both;
   }
+
+  .guide-card::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(156, 130, 96, 0.3);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
   .guide-head {
+    position: relative;
+    z-index: 1;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed rgba(122, 95, 66, 0.36);
   }
-  .guide-head-left {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    min-width: 0;
-  }
+
   .guide-back {
-    padding-left: 0;
-  }
-  .guide-head h2 {
-    margin: 0;
-    font-size: 20px;
-    line-height: 1.15;
-    color: var(--ink);
-  }
-  .guide-sub {
-    margin: 3px 0 0;
-    font-size: 12px;
+    padding-left: 2px;
     color: var(--muted);
   }
+
   .guide-steps {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: 3px;
-    padding: 3px;
-    border-radius: 9px;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
+
   .guide-tab {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
     gap: 6px;
-    min-height: 34px;
-    padding: 6px 8px;
+    padding: 4px 2px;
     border: 0;
-    border-radius: 6px;
+    border-bottom: 2px solid transparent;
     background: transparent;
     color: var(--muted);
-    font-size: 12.5px;
-    font-weight: 500;
+    font-size: var(--text-xs);
+    font-weight: 600;
     cursor: pointer;
-    transition: background 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease);
+    transition: color 140ms var(--ease), border-color 140ms var(--ease);
   }
+
   .guide-tab:hover {
     color: var(--ink);
   }
+
   .guide-tab.active {
-    background: var(--panel);
     color: var(--ink);
-    font-weight: 600;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+    border-bottom-color: var(--moss);
   }
+
   .guide-tab.answered:not(.active) {
     color: var(--olive-dark);
   }
-  .guide-check-dot {
+
+  .guide-num {
     display: inline-grid;
     place-items: center;
-    width: 15px;
-    height: 15px;
-    border-radius: 999px;
-    background: var(--olive);
-    color: #fff;
-    font-size: 9px;
-    line-height: 1;
-  }
-  .guide-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .guide-question {
-    margin: 0;
-    font-size: 14px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid #9c8260;
+    background: #efe4ce;
+    font-family: var(--serif);
+    font-size: 11.5px;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--ink-soft);
   }
-  .guide-help {
-    margin: -2px 0 2px;
-    font-size: 12.5px;
-    color: var(--muted);
+
+  .guide-tab.active .guide-num {
+    background: var(--moss);
+    border-color: var(--moss-dark);
+    color: #fffdf8;
   }
-  .guide-opts {
+
+  .guide-tab.answered:not(.active) .guide-num {
+    background: var(--olive);
+    border-color: var(--olive-dark);
+    color: #fffdf8;
+  }
+
+  .guide-stage {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 24px;
+    align-items: center;
+    padding: 6px 4px;
+  }
+
+  .guide-copy {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-  .guide-opt {
-    display: flex;
-    align-items: center;
     gap: 10px;
-    width: 100%;
-    text-align: left;
-    border: 1px solid var(--line);
-    background: var(--panel-2);
+  }
+
+  .guide-question {
+    font-family: var(--serif);
+    font-size: 23px;
+    line-height: 1.28;
     color: var(--ink);
-    border-radius: 8px;
-    padding: 9px 12px;
-    min-height: 40px;
-    font-size: 13px;
-    cursor: pointer;
-    transition: border-color 140ms var(--ease), background 140ms var(--ease);
+    margin: 0;
   }
-  .guide-opt:hover {
-    border-color: var(--line-strong);
-    background: var(--panel);
+
+  .guide-check-tip {
+    margin-top: 2px;
   }
-  .guide-opt.on {
-    background: var(--olive-soft);
-    border-color: var(--olive);
-    color: var(--olive-dark);
-    font-weight: 500;
-  }
-  .guide-box {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 17px;
-    height: 17px;
-    border-radius: 4px;
-    border: 1.5px solid var(--line-strong);
-    background: var(--panel);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1;
-  }
-  .guide-opt.on .guide-box {
-    background: var(--olive);
-    border-color: var(--olive);
-  }
-  .guide-custom {
-    border: 1px solid var(--line);
-    background: var(--panel-2);
+
+  .guide-check-tip p {
+    margin: 0;
+    font-size: 16.5px;
+    line-height: 1.55;
     color: var(--ink);
-    border-radius: 8px;
-    padding: 8px 11px;
-    font-size: 12.5px;
   }
-  .guide-foot {
+
+  .guide-figure {
+    margin: 0;
     display: flex;
-    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .guide-foot {
+    position: relative;
+    z-index: 1;
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding-top: 4px;
-    border-top: 1px solid var(--line);
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(122, 95, 66, 0.34);
+    flex-wrap: wrap;
   }
+
   .guide-nav {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 4px;
   }
-  @media (max-width: 620px) {
-    .guide-card {
-      padding: 14px;
+
+  @media (max-width: 720px) {
+    .guide-head {
+      flex-wrap: wrap;
     }
-    .guide-tab {
-      font-size: 11.5px;
-      padding: 5px 4px;
+    .guide-stage {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .guide-figure {
+      order: -1;
     }
   }
 </style>

@@ -93,7 +93,8 @@
     backdrop-filter: blur(2px);
   }
   .invernadero { padding: 10px 10px 8px; }
-  .lamina { padding: 19px 17px 14px; border-radius: 14px; }
+  .lamina { padding: 0; border-radius: 0; }
+  .lamina-head { padding: 20px 18px 12px; }
   .lamina-head h1 { font-size: 25px; }
   .doors { grid-template-columns: 1fr; }
   .context-head p { display: none; }
@@ -105,8 +106,6 @@
   .map-modal.tree-modal { width: calc(100vw - 16px); height: 92vh; max-height: 92vh; }
   .map-overlay { padding-top: 3vh; }
   .ledger { height: 92vh; max-height: 92vh; }
-  .top-actions .btn { padding: 6px 8px; }
-  .top-actions kbd { display: none; }
   .popover { position: fixed; left: 12px; right: 12px; bottom: 12px; top: auto; width: auto; z-index: 70; }
   .popover::before { display: none; }
 }
@@ -116,16 +115,13 @@
   .cand { flex-direction: row; }
   .cand-art { width: 112px; height: auto; min-height: 142px; border-right: 1px solid var(--line); border-bottom: 0; }
   .cand-body { padding: 10px 11px; }
-  .door { grid-template-columns: 38px minmax(0, 1fr) 16px; padding: 11px 12px; }
+  .door { padding: 13px 14px; }
   .door-icon { width: 38px; height: 38px; }
-  .top-actions .btn { padding: 6px 10px; }
-  .top-actions .btn svg { width: 16px; height: 16px; }
   .empty h1 { font-size: 33px; }
   .empty-lead { font-size: 13.5px; }
 }
 
 @media (max-width: 620px) {
-  .top-actions { gap: 2px; }
   .lamina-head { flex-wrap: wrap; }
   .lamina-head .titles { flex: 1 1 100%; }
   .head-actions { width: 100%; justify-content: flex-end; margin-top: 4px; }
@@ -194,7 +190,8 @@
 
 @media (max-width: 420px) {
   .invernadero { padding: 8px 7px 6px; }
-  .lamina { padding: 16px 13px 12px; }
+  .lamina { padding: 0; }
+  .lamina-head { padding: 16px 14px 10px; }
   .lamina-head h1 { font-size: 22px; }
   .head-actions .icon-btn { width: 40px; height: 40px; }
   .topbar .icon-btn, .topbar .btn { min-height: 40px; min-width: 40px; }
@@ -211,7 +208,6 @@
   .brief-assume-x { width: 40px; height: 40px; }
   .mem-tabs button, .voice-count, .door, .brief-option, .brief-trigger, .brief-chip.skipped, .facet, .chip, .count-chip, select, input, textarea, summary { min-height: 44px; }
   .term { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 1px; position: relative; }
-  .top-actions .btn { min-height: 44px; }
   .head-actions .icon-btn { width: 44px; height: 44px; }
 }
 
@@ -228,36 +224,37 @@
    ============================================================ */
 
 .assumptions-bar {
-  max-width: 1180px;
+  max-width: 920px;
   margin: 24px auto 4px;
   width: 100%;
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px 12px;
-  padding: 12px 14px;
-  border: 1px dashed color-mix(in srgb, var(--sienna) 45%, transparent);
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, var(--sienna) 38%, transparent);
+  border-left: 3px solid var(--terracotta);
   border-radius: 10px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--terracotta-soft) 75%, transparent), var(--terracotta-soft));
-  font-size: 12px;
+  background: var(--terracotta-soft);
+  font-size: var(--text-sm);
 }
 .assumptions-bar .q {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--terracotta);
   color: var(--panel-warm);
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--text-xs);
   flex: none;
   margin-top: 1px;
 }
 .assumptions-bar .bar-text { min-width: 0; display: grid; gap: 4px; }
-.assumptions-bar .bar-text strong { font-size: 12px; letter-spacing: 0.02em; color: var(--sienna-dark); }
-.assumptions-bar .first { color: var(--ink-soft); font-weight: 600; line-height: 1.35; }
-.assumptions-bar .why { color: var(--sienna-dark); font-size: 12px; line-height: 1.35; opacity: 1; }
+.assumptions-bar .bar-text strong { font-size: var(--text-xs); letter-spacing: 0.02em; color: var(--sienna-dark); }
+.assumptions-bar .first { color: var(--ink); font-size: var(--text-base); font-weight: 600; line-height: 1.42; }
+.assumptions-bar .why { color: var(--sienna-dark); font-size: var(--text-sm); line-height: 1.45; opacity: 1; }
 .assumptions-bar .bar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .assumptions-bar .bar-edit { display: flex; gap: 4px; margin-top: 5px; }
 .assumptions-bar .bar-edit input {
@@ -266,9 +263,9 @@
   border: 1px solid var(--line-strong);
   border-radius: 7px;
   background: var(--panel);
-  padding: 5px 7px;
+  padding: 6px 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .assumptions-bar .bar-edit input:focus {
   outline: none;
@@ -336,9 +333,6 @@
    Otoño · acentos por voz, sección y estación
    ============================================================ */
 
-/* barra superior: tono uniforme */
-.top-actions .btn svg { color: var(--moss); }
-
 /* estados */
 .status.lista { color: var(--olive-dark); border-color: color-mix(in srgb, var(--olive) 30%, transparent); background: var(--olive-soft); }
 .status.lista::before { background: var(--olive); }
@@ -368,22 +362,23 @@
 /* parámetros: superficie uniforme sin rotación de colores */
 .param { border-left: 1px solid var(--line); background: var(--panel-2); }
 
-/* candidatas */
+/* candidatas: superficie uniforme (Cap. 2 Similitud y Cap. 4 Color semántico) */
 .cand {
-  --cand-tone: var(--moss);
-  border-top: 3px solid var(--cand-tone);
+  border-top: 1px solid var(--line);
 }
-.cand:nth-child(3n + 2) { --cand-tone: var(--olive); }
-.cand:nth-child(3n + 3) { --cand-tone: var(--ochre); }
-.cand:hover { border-color: var(--line-strong); border-top-color: var(--cand-tone); }
+.cand:hover { border-color: var(--moss-mid); }
 .cand-art { background: var(--paper); }
 
-/* secciones: tono neutro y uniforme */
+/* secciones plegables: tono neutro uniforme para subordinar lo secundario */
 .section {
-  --section-tone: var(--moss);
+  --section-tone: var(--muted);
   --section-soft: var(--panel-2);
+  border-left: 1px solid var(--line);
 }
+.section summary { background: color-mix(in srgb, var(--panel-2) 65%, var(--panel)); }
 .section summary:hover { background: var(--panel-2); }
+.section .section-cue { color: var(--muted); font-weight: 500; }
+.section summary:hover .section-cue { color: var(--ink); }
 .section .chevron { color: var(--muted); }
 
 /* menú Más en cabecera de lámina: siempre visible y alineado a la derecha */

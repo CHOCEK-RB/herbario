@@ -56,6 +56,7 @@ export interface Param {
 
 export interface FollowUpQuestion {
   id: string;
+  label?: string;
   question: string;
   options: string[];
   why?: string;
